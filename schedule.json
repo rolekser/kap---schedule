@@ -1,0 +1,380 @@
+{
+ "group": "12 83-24",
+ "weeks": [
+  {
+   "start": "2026-11-23",
+   "lessons": [
+    {
+     "day": 1,
+     "pair": 1,
+     "subject": "Иностранный язык",
+     "teachers": [
+      "Чекунаева С.С."
+     ],
+     "rooms": [
+      "20"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 1,
+     "pair": 2,
+     "subject": "Основы экономики предприятия",
+     "teachers": [
+      "Зенкевич Т.И."
+     ],
+     "rooms": [
+      "18"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 1,
+     "pair": 3,
+     "subject": "Иностранный язык",
+     "teachers": [
+      "Чекунаева С.С."
+     ],
+     "rooms": [
+      "20"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 1,
+     "pair": 4,
+     "subject": "Основы экономики предприятия",
+     "teachers": [
+      "Зенкевич Т.И."
+     ],
+     "rooms": [
+      "18"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 2,
+     "pair": 2,
+     "subject": "МДК.02.01 ОТОПО",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "44"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 2,
+     "pair": 3,
+     "subject": "Основы экономики предприятия",
+     "teachers": [
+      "Зенкевич Т.И."
+     ],
+     "rooms": [
+      "11"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 2,
+     "pair": 4,
+     "subject": "Основы экономики предприятия",
+     "teachers": [
+      "Зенкевич Т.И."
+     ],
+     "rooms": [
+      "11"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 2,
+     "pair": 5,
+     "subject": "МДК.02.01 ОТОПО",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "44"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 3,
+     "pair": 1,
+     "subject": "МДК.05.01 ТВРППРОСС ЧПУ",
+     "teachers": [
+      "Ерошенков К.П."
+     ],
+     "rooms": [
+      "61"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 3,
+     "pair": 2,
+     "subject": "МДК.05.01 ТВРППРОСС ЧПУ",
+     "teachers": [
+      "Ерошенков К.П."
+     ],
+     "rooms": [
+      "61"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 3,
+     "pair": 3,
+     "subject": "МДК.05.01 ТВРППРОСС ЧПУ",
+     "teachers": [
+      "Ерошенков К.П."
+     ],
+     "rooms": [
+      "61"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 3,
+     "pair": 4,
+     "subject": "МДК.02.01 ОТОПО",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "44"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 4,
+     "pair": 2,
+     "subject": "МДК.02.01 ОТОПО",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "22"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 4,
+     "pair": 3,
+     "subject": "Физ-ра",
+     "teachers": [
+      "Бахар Г.М."
+     ],
+     "rooms": [
+      "сп.з"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 4,
+     "pair": 4,
+     "subject": "МДК.02.01 ОТОПО",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "22"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 4,
+     "pair": 5,
+     "subject": "Иностранный язык",
+     "teachers": [
+      "Чекунаева С.С."
+     ],
+     "rooms": [
+      "27"
+     ],
+     "subgroups": false
+    }
+   ]
+  },
+  {
+   "start": "2026-11-30",
+   "lessons": [
+    {
+     "day": 1,
+     "pair": 1,
+     "subject": "Иностранный язык",
+     "teachers": [
+      "Чекунаева С.С."
+     ],
+     "rooms": [
+      "20"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 1,
+     "pair": 2,
+     "subject": "МДК.02.01 ОТОПО",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 1,
+     "pair": 3,
+     "subject": "Иностранный язык",
+     "teachers": [
+      "Чекунаева С.С."
+     ],
+     "rooms": [
+      "20"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 1,
+     "pair": 4,
+     "subject": "МДК.02.01 ОТОПО",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "44"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 2,
+     "pair": 1,
+     "subject": "МДК.02.01 ОТОПО",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "44"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 2,
+     "pair": 2,
+     "subject": "МДК.02.01 ОТОПО",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "44"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 2,
+     "pair": 3,
+     "subject": "Основы экономики предприятия",
+     "teachers": [
+      "Зенкевич Т.И."
+     ],
+     "rooms": [
+      "18"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 2,
+     "pair": 4,
+     "subject": "Иностранный язык",
+     "teachers": [
+      "Чекунаева С.С."
+     ],
+     "rooms": [
+      "17"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 3,
+     "pair": 1,
+     "subject": "МДК.02.01 ОТОПО",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 3,
+     "pair": 2,
+     "subject": "МДК.02.01 ОТОПО",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 3,
+     "pair": 3,
+     "subject": "Иностранный язык",
+     "teachers": [
+      "Чекунаева С.С."
+     ],
+     "rooms": [
+      "18"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 5,
+     "pair": 1,
+     "subject": "МДК.02.01 ОТОПО",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "22"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 5,
+     "pair": 2,
+     "subject": "МДК.02.01 ОТОПО",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "22"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 5,
+     "pair": 3,
+     "subject": "Основы экономики предприятия",
+     "teachers": [
+      "Зенкевич Т.И."
+     ],
+     "rooms": [
+      "18"
+     ],
+     "subgroups": false
+    }
+   ]
+  }
+ ],
+ "replacements": [],
+ "room_changes": [],
+ "exams": [],
+ "exam_files": [],
+ "updated": "2026-12-01T09:14:12Z"
+}

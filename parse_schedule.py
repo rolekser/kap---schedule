@@ -1,25 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Собирает schedule.json для виджета «Расписание КАП».
-
-Что делает:
-  1. Открывает страницу расписания (она постоянная), находит ВСЕ актуальные PDF:
-     недели, замены, экзамены по ПМ, файлы экзаменов.
-  2. Из недельных PDF вырезает колонку нужной группы (по координатам слов).
-  3. Пишет schedule.json. Если новая неделя не разобралась, а старая версия есть,
-     то остаётся старая.
-
-Запуск: python parse_schedule.py            (в GitHub Actions это делает сам)
-        python parse_schedule.py --debug    (подробный вывод)
+Собирает schedule.json для виджета «Расписание КАП» и шлёт уведомления в Telegram.
 """
+import html
 import io
 import json
 import os
 import re
 import statistics
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 from urllib.parse import urljoin
 
@@ -27,11 +18,14 @@ import pdfplumber
 import requests
 
 GROUP = os.environ.get("KAP_GROUP", "12 83-24")
-GROUP_NUM = GROUP.split()[1].split("-")[0]  # "83" (в заменах пишут «гр 83»)
+GROUP_NUM = GROUP.split()[1].split("-")[0]  # "83"
 PAGE_URL = "https://spbkap.ru/students/schedule/uchitelskaya"
 FILES_BASE = "https://spbkap.ru/upload/schedule/uchitelskaya/files/"
 OUT_FILE = os.environ.get("KAP_OUT", "schedule.json")
 DEBUG = "--debug" in sys.argv
+TEST_TG = "--test-tg" in sys.argv
+TG_TOKEN = os.environ.get("TG_BOT_TOKEN", "").strip()
+TG_CHAT_ID = os.environ.get("TG_CHAT_ID", "").strip()
 HEADERS = {"User-Agent": "Mozilla/5.0 (kap-schedule-widget)"}
 
 DAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб"]
@@ -47,6 +41,131 @@ def log(*a):
         print(*a)
 
 
+# ───────────────────────── Telegram ─────────────────────────
+def send_telegram(text):
+    if not TG_TOKEN or not TG_CHAT_ID:
+        print("Telegram: TG_BOT_TOKEN или TG_CHAT_ID не заданы — пропускаю отправку")
+        return
+    url = f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage"
+    try:
+        r = requests.post(
+            url,
+            json={
+                "chat_id": TG_CHAT_ID,
+                "text": text[:4000],
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+            },
+            timeout=20,
+        )
+        if not r.ok:
+            print(f"Telegram ОШИБКА {r.status_code}: {r.text}")
+        else:
+            print("Telegram: уведомление отправлено")
+    except Exception as e:
+        print(f"Telegram ОШИБКА: {e}")
+
+
+def fmt_date_ru(iso_s):
+    d = date.fromisoformat(iso_s)
+    wd = DAYS[d.weekday()] if d.weekday() < 6 else "Вс"
+    return f"{d:%d.%m} ({wd})"
+
+
+def notify_changes(old, new):
+    """Сравнивает старый и новый JSON и отправляет короткую сводку по актуальным изменениям."""
+    if not old:
+        return  # первый запуск без старой базы — не спамим
+
+    today = date.today()
+    today_iso = today.isoformat()
+    this_monday = (today - timedelta(days=today.weekday())).isoformat()
+    blocks = []
+
+    # 1. Новые недели или правки в уже выложенной неделе
+    old_weeks = {w["start"]: w for w in old.get("weeks", [])}
+    for w in new.get("weeks", []):
+        st = w["start"]
+        if st < this_monday:
+            continue
+        if st not in old_weeks:
+            end_d = date.fromisoformat(st) + timedelta(days=5)
+            cnt = len(w.get("lessons", []))
+            blocks.append(
+                f"📅 <b>Выложили новую неделю!</b>\n"
+                f"С {date.fromisoformat(st):%d.%m} по {end_d:%d.%m} · пар: {cnt}"
+            )
+        elif w.get("lessons") != old_weeks[st].get("lessons"):
+            end_d = date.fromisoformat(st) + timedelta(days=5)
+            blocks.append(
+                f"🔄 <b>Изменилось расписание недели</b> {date.fromisoformat(st):%d.%m}–{end_d:%d.%m}"
+            )
+
+    # 2. Новые или изменённые замены (на сегодня и будущие дни)
+    old_repl = {(r["date"], r["pair"]): r for r in old.get("replacements", [])}
+    repl_lines = []
+    for r in new.get("replacements", []):
+        if r["date"] < today_iso:
+            continue
+        key = (r["date"], r["pair"])
+        if old_repl.get(key) != r:
+            d_txt = fmt_date_ru(r["date"])
+            was = html.escape(r.get("was") or "—")
+            if r.get("cancelled"):
+                repl_lines.append(f"• {d_txt}, {r['pair']} пара: ❌ <b>ОТМЕНА</b> (было: {was})")
+            else:
+                now_s = html.escape(r.get("now") or "—")
+                rm = f", каб. {html.escape(r['room'])}" if r.get("room") else ""
+                repl_lines.append(f"• {d_txt}, {r['pair']} пара: <b>{now_s}</b>{rm} <i>(было: {was})</i>")
+    if repl_lines:
+        blocks.append("⚠️ <b>Замены в расписании:</b>\n" + "\n".join(repl_lines))
+
+    # 3. Новые или изменённые смены кабинетов
+    old_rc = {(r["date"], r["pair"]): r for r in old.get("room_changes", [])}
+    rc_lines = []
+    for r in new.get("room_changes", []):
+        if r["date"] < today_iso:
+            continue
+        key = (r["date"], r["pair"])
+        if old_rc.get(key) != r:
+            d_txt = fmt_date_ru(r["date"])
+            rm = html.escape(str(r.get("room", "")))
+            tch = f" ({html.escape(r['teacher'])})" if r.get("teacher") else ""
+            rc_lines.append(f"• {d_txt}, {r['pair']} пара → <b>каб. {rm}</b>{tch}")
+    if rc_lines:
+        blocks.append("🚪 <b>Смена кабинета:</b>\n" + "\n".join(rc_lines))
+
+    # 4. Новые экзамены или файлы экзаменов
+    old_ex = {(e["date"], e["time"], e["title"]) for e in old.get("exams", [])}
+    ex_lines = []
+    for e in new.get("exams", []):
+        if e["date"] < today_iso:
+            continue
+        if (e["date"], e["time"], e["title"]) not in old_ex:
+            ex_lines.append(
+                f"• {fmt_date_ru(e['date'])} {e['time']} — <b>{html.escape(e['title'])}</b> ({html.escape(e.get('rooms', ''))})"
+            )
+    if ex_lines:
+        blocks.append("📝 <b>Экзамены по ПМ:</b>\n" + "\n".join(ex_lines))
+
+    old_ef = {f["url"] for f in old.get("exam_files", [])}
+    ef_lines = [
+        f"• <a href=\"{html.escape(f['url'])}\">{html.escape(f['title'] or 'Файл экзаменов')}</a>"
+        for f in new.get("exam_files", [])
+        if f["url"] not in old_ef
+    ]
+    if ef_lines:
+        blocks.append("📄 <b>Новые файлы экзаменов:</b>\n" + "\n".join(ef_lines))
+
+    if blocks:
+        msg = (
+            f"🔔 <b>Расписание КАП ({html.escape(GROUP)})</b>\n\n"
+            + "\n\n".join(blocks)
+            + f'\n\n<a href="{PAGE_URL}">Открыть на сайте</a>'
+        )
+        send_telegram(msg)
+
+
 # ───────────────────────── сеть ─────────────────────────
 def get(url):
     r = requests.get(requests.utils.requote_uri(url), headers=HEADERS, timeout=40)
@@ -55,8 +174,6 @@ def get(url):
 
 
 class LinkParser(HTMLParser):
-    """Собирает PDF-ссылки вместе с заголовком раздела над ними."""
-
     def __init__(self):
         super().__init__()
         self.section, self._head, self._a, self.links = "", None, None, []
@@ -97,10 +214,9 @@ def parse_date(s):
 
 
 def discover():
-    """Возвращает словарь ссылок по разделам. Недели добираем ещё и подбором имени файла."""
-    html = get(PAGE_URL).text
+    html_txt = get(PAGE_URL).text
     lp = LinkParser()
-    lp.feed(html)
+    lp.feed(html_txt)
     found = {"weeks": {}, "repl": {}, "prof": [], "exam_files": []}
     for l in lp.links:
         url, text, sec = urljoin(PAGE_URL, l["href"]), l["text"], l["section"]
@@ -116,7 +232,6 @@ def discover():
             d = parse_date(text) or parse_date(url)
             if d:
                 found["weeks"][d] = url
-    # запасной путь: сайт мог поменять вёрстку, а имя файла у недель предсказуемо
     today = date.today()
     monday = today - timedelta(days=today.weekday())
     for k in (-1, 0, 1, 2):
@@ -135,7 +250,6 @@ def discover():
 
 # ───────────────────────── недельное расписание ─────────────────────────
 def group_headers(words):
-    """Заголовки колонок вида «12 83-24» → [{text, cx, bottom}]."""
     res = []
     for w in words:
         if re.fullmatch(r"\d{2} \d{1,3}П?-\d{2}", w["text"]):
@@ -154,7 +268,6 @@ def group_headers(words):
 
 
 def column_span(page, headers, target):
-    """(L, M, R): левая граница колонки группы, граница «предмет | кабинет», правая граница."""
     cx = target["cx"]
     cxs = sorted(h["cx"] for h in headers)
     width = None
@@ -170,7 +283,7 @@ def column_span(page, headers, target):
             L = cx - width / 2
         if abs(R - (cx + width / 2)) > width * 0.2:
             R = cx + width / 2
-    elif left and right:  # заголовок по центру ячейки → R симметричен L
+    elif left and right:
         L = max(left)
         R = min(right, key=lambda x: abs((x - cx) - (cx - L)))
     else:
@@ -181,7 +294,6 @@ def column_span(page, headers, target):
 
 
 def lines_of(ws):
-    """Слова → строки (сверху вниз, слева направо)."""
     ws = sorted(ws, key=lambda w: (round(w["top"]), w["x0"]))
     lines, cur, top = [], [], None
     for w in ws:
@@ -200,7 +312,7 @@ def join_lines(lines):
     out = ""
     for ln in lines:
         if out and ln[:1].islower() and " " not in out.split("\n")[-1].strip() and len(out) > 12:
-            out += ln  # перенос слова: «Электроматериаловеден» + «ие»
+            out += ln
         else:
             out += (" " if out else "") + ln
     return out.strip()
@@ -224,7 +336,6 @@ def clean_cell(text, room_words):
 
 
 def parse_week_pdf(data):
-    """→ список пар нашей группы [{day, pair, subject, teachers, rooms, subgroups}]."""
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         for page in pdf.pages:
             words = page.extract_words(x_tolerance=2, y_tolerance=2)
@@ -259,7 +370,6 @@ def parse_week_pdf(data):
 
 
 def segments(ws, gap=8):
-    """Слова одной строки, стоящие почти вплотную, склеиваем во фразу."""
     ws = sorted(ws, key=lambda w: (round(w["top"]), w["x0"]))
     segs = []
     for w in ws:
@@ -275,7 +385,6 @@ def segments(ws, gap=8):
 
 
 def split_teacher(lines):
-    """В заменах последняя строка ячейки — фамилия преподавателя, выше — предмет."""
     if len(lines) >= 2:
         return join_lines(lines[:-1]), lines[-1]
     return join_lines(lines), ""
@@ -283,7 +392,6 @@ def split_teacher(lines):
 
 # ───────────────────────── замены ─────────────────────────
 def parse_replacements(data):
-    """→ (замены пар, смены кабинетов) для нашей группы. Формат PDF простой, но разбор «мягкий»."""
     repl, rooms = [], []
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         for page in pdf.pages:
@@ -307,7 +415,7 @@ def parse_replacements(data):
                 if len(cols) < 4:
                     continue
                 body = [w for w in words if y0 + 8 < w["top"] < y1]
-                segs = segments(body)  # фразы целиком: «Иностранный язык» не рвётся между колонками
+                segs = segments(body)
                 starts = sorted(s["top"] for s in segs if re.fullmatch(r"[1-6]", s["text"])
                                 and s["cx"] < (cols["пара"] + cols["Было"]) / 2)
                 for k, top in enumerate(starts):
@@ -361,7 +469,8 @@ def main():
     old = {}
     if os.path.exists(OUT_FILE):
         try:
-            old = json.load(open(OUT_FILE, encoding="utf-8"))
+            with open(OUT_FILE, encoding="utf-8") as f:
+                old = json.load(f)
         except Exception:
             old = {}
     old_weeks = {w["start"]: w for w in old.get("weeks", [])}
@@ -376,11 +485,11 @@ def main():
             weeks[d.isoformat()] = {"start": d.isoformat(), "lessons": lessons}
             print(f"Неделя с {d:%d.%m}: пар {len(lessons)}")
             log(short(lessons))
-        except Exception as e:  # не затираем старое
+        except Exception as e:
             print(f"Неделя с {d:%d.%m}: ОШИБКА {e}")
             if d.isoformat() in old_weeks:
                 weeks[d.isoformat()] = old_weeks[d.isoformat()]
-    for k, w in old_weeks.items():  # не теряем прошлые недели, пока они свежие
+    for k, w in old_weeks.items():
         if k not in weeks and date.fromisoformat(k) > date.today() - timedelta(days=21):
             weeks[k] = w
 
@@ -401,7 +510,8 @@ def main():
         except Exception as e:
             print(f"Экзамены ПМ: ОШИБКА {e}")
     exams.sort(key=lambda x: (x["date"], x["time"]))
-    def mine(f):  # группа названа в тексте ссылки или её номер есть в имени файла (РЭ_83_21.12.2026.pdf)
+
+    def mine(f):
         name = DATE_RE.sub("", f["url"].split("/")[-1])
         return GROUP in f["title"] or re.search(rf"(?<!\d){GROUP_NUM}(?!\d)", name) is not None
 
@@ -420,15 +530,24 @@ def main():
     if not any(w["lessons"] for w in result["weeks"]):
         print("Нет ни одной разобранной недели: файл не перезаписываю")
         sys.exit(1)
-    new_txt = json.dumps(result, ensure_ascii=False, indent=1)
+
     old_cmp = {k: v for k, v in old.items() if k != "updated"}
     if old_cmp != result:
-        result["updated"] = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
-        new_txt = json.dumps(result, ensure_ascii=False, indent=1)
-        open(OUT_FILE, "w", encoding="utf-8").write(new_txt)
+        notify_changes(old_cmp, result)
+        result["updated"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with open(OUT_FILE, "w", encoding="utf-8") as f:
+            f.write(json.dumps(result, ensure_ascii=False, indent=1))
         print("schedule.json обновлён")
     else:
         print("Изменений нет")
+
+    if TEST_TG:
+        send_telegram(
+            f"✅ <b>Тест уведомлений пройден!</b>\n"
+            f"Группа: {html.escape(GROUP)}\n"
+            f"Недель в базе: {len(result['weeks'])}\n"
+            f"Бот пришлёт пуш, как только появятся замены или новая неделя."
+        )
 
 
 if __name__ == "__main__":

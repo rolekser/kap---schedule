@@ -370,11 +370,256 @@
      "subgroups": false
     }
    ]
+  },
+  {
+   "start": "2026-12-07",
+   "lessons": [
+    {
+     "day": 0,
+     "pair": 3,
+     "subject": "УП.02",
+     "teachers": [
+      "Гераськин А.Н."
+     ],
+     "rooms": [
+      "106"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 0,
+     "pair": 4,
+     "subject": "УП.02",
+     "teachers": [
+      "Гераськин А.Н."
+     ],
+     "rooms": [
+      "106"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 0,
+     "pair": 5,
+     "subject": "УП.02",
+     "teachers": [
+      "Гераськин А.Н."
+     ],
+     "rooms": [
+      "106"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 0,
+     "pair": 6,
+     "subject": "УП.02",
+     "teachers": [
+      "Гераськин А.Н."
+     ],
+     "rooms": [
+      "106"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 1,
+     "pair": 2,
+     "subject": "МДК.05.01 ТВРППРОСС ЧПУ",
+     "teachers": [
+      "Ерошенков К.П."
+     ],
+     "rooms": [
+      "26"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 1,
+     "pair": 3,
+     "subject": "МДК.05.01 ТВРППРОСС ЧПУ",
+     "teachers": [
+      "Ерошенков К.П."
+     ],
+     "rooms": [
+      "26"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 1,
+     "pair": 4,
+     "subject": "УП.02",
+     "teachers": [
+      "Гераськин А.Н."
+     ],
+     "rooms": [
+      "106"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 1,
+     "pair": 5,
+     "subject": "УП.02",
+     "teachers": [
+      "Гераськин А.Н."
+     ],
+     "rooms": [
+      "106"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 2,
+     "pair": 3,
+     "subject": "УП.02",
+     "teachers": [
+      "Гераськин А.Н."
+     ],
+     "rooms": [
+      "106"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 2,
+     "pair": 4,
+     "subject": "УП.02",
+     "teachers": [
+      "Гераськин А.Н."
+     ],
+     "rooms": [
+      "106"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 2,
+     "pair": 5,
+     "subject": "УП.02",
+     "teachers": [
+      "Гераськин А.Н."
+     ],
+     "rooms": [
+      "106"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 2,
+     "pair": 6,
+     "subject": "УП.02",
+     "teachers": [
+      "Гераськин А.Н."
+     ],
+     "rooms": [
+      "106"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 3,
+     "pair": 3,
+     "subject": "УП.02",
+     "teachers": [
+      "Гераськин А.Н."
+     ],
+     "rooms": [
+      "106"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 3,
+     "pair": 4,
+     "subject": "УП.02",
+     "teachers": [
+      "Гераськин А.Н."
+     ],
+     "rooms": [
+      "106"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 3,
+     "pair": 5,
+     "subject": "УП.02",
+     "teachers": [
+      "Гераськин А.Н."
+     ],
+     "rooms": [
+      "106"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 3,
+     "pair": 6,
+     "subject": "УП.02",
+     "teachers": [
+      "Гераськин А.Н."
+     ],
+     "rooms": [
+      "106"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 4,
+     "pair": 3,
+     "subject": "УП.02",
+     "teachers": [
+      "Гераськин А.Н."
+     ],
+     "rooms": [
+      "106"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 4,
+     "pair": 4,
+     "subject": "УП.02",
+     "teachers": [
+      "Гераськин А.Н."
+     ],
+     "rooms": [
+      "106"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 4,
+     "pair": 5,
+     "subject": "УП.02",
+     "teachers": [
+      "Гераськин А.Н."
+     ],
+     "rooms": [
+      "106"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 4,
+     "pair": 6,
+     "subject": "УП.02",
+     "teachers": [
+      "Гераськин А.Н."
+     ],
+     "rooms": [
+      "106"
+     ],
+     "subgroups": false
+    }
+   ]
   }
  ],
  "replacements": [],
  "room_changes": [],
  "exams": [],
  "exam_files": [],
- "updated": "2026-12-01T09:14:12Z"
+ "updated": "2026-12-04T15:10:24Z"
 }

@@ -29,9 +29,9 @@ jobs:
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         run: |
           if [ "${{ github.event.inputs.test_tg }}" = "true" ]; then
-            python Parse_schedule.py --debug --test-tg
+            python parse_schedule.py --debug --test-tg
           else
-            python Parse_schedule.py --debug
+            python parse_schedule.py --debug
           fi
       - name: Сохранить JSON
         run: |

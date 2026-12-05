@@ -84,7 +84,7 @@ GROUP_A = re.compile(r"^\d{2}$")
 GROUP_B = re.compile(r"^\d{1,3}[А-ЯЁа-яё]{0,2}-\d{2}[А-ЯЁа-яё]?$")
 GROUP_FULL_RE = re.compile(r"\b\d{2}\s+\d{1,3}[А-ЯЁа-яё]{0,2}-\d{2}[А-ЯЁа-яё]?\b")
 TEACHER_RE = re.compile(
-    r"[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?\s+[А-ЯЁ]\.\s?[А-ЯЁ](?:\.|(?=\s|$|[,;]))"
+    r"[А-ЯЁ][а-яё]{2,}(?:-[А-ЯЁ][а-яё]+)?\s*[А-ЯЁ]\.\s?[А-ЯЁ](?:\.|(?=\s|$|[,;]))"
 )
 DATE_FULL_RE = re.compile(r"(?<!\d)(\d{1,2})\.(\d{2})\.(\d{4})(?!\d)")
 DATE_2Y_RE = re.compile(r"(?<!\d)(\d{1,2})\.(\d{2})\.(\d{2})(?!\d)")
@@ -99,6 +99,13 @@ RU_MONTHS = {
     "июн": 6, "июл": 7, "авг": 8, "сен": 9, "окт": 10, "ноя": 11, "дек": 12,
 }
 TIME_SINGLE_RE = re.compile(r"\b(\d{1,2})[.:](\d{2})\b")
+
+IMPOSSIBLE_1_RU = set("бгдеёжзйлмнпртфхцчшщъыьэюБГДЕЁЖЗЙЛМНПРТФХЦЧШЩЭЮ")
+COMMON_SHORT_RU = {
+    "и", "в", "с", "к", "о", "у", "а", "я",
+    "по", "на", "из", "от", "до", "за", "об", "не", "ни", "но", "во", "со", "ко",
+    "гр", "пм", "оп", "уп", "лр", "пр", "кп", "кр",
+}
 
 PLACE_PAT = (
     r"(?:(?:ул\.?\s*)?Учительская(?:\s+ул\.?)?|"
@@ -123,8 +130,102 @@ def log(*a):
         print(*a)
 
 
+def is_horizontal_char(obj):
+    """Отсеивает вертикальные/повёрнутые символы (мусор из боковых подписей в PDF)."""
+    if obj.get("object_type") != "char":
+        return True
+    if not obj.get("upright", True):
+        return False
+    mat = obj.get("matrix")
+    if mat and len(mat) >= 4:
+        if abs(mat[1]) > 0.2 or abs(mat[2]) > 0.2:
+            return False
+    return True
+
+
+def fix_spaced_text(text):
+    """Чинит разорванный кернинг букв (Басков/Камень) и слипшиеся фамилии с инициалами."""
+    s = " ".join(str(text or "").split())
+    if not s:
+        return ""
+
+    # 1. Пробелы перед знаками препинания и внутри кодов/инициалов
+    s = re.sub(r"\s+([.,;:])", r"\1", s)
+    s = re.sub(r"\b([А-ЯЁ])\.\s*([А-ЯЁ])\.(?!\w)", r"\1.\2.", s)
+    s = re.sub(r"\bМ\s+Д\s+К\.", "МДК.", s)
+    s = re.sub(r"\bО\s+П\.", "ОП.", s)
+    s = re.sub(r"\bП\s+М\.", "ПМ.", s)
+    s = re.sub(r"\bУ\s+П\.", "УП.", s)
+    s = re.sub(r"\b([Гг])\s+р\.", r"\1р.", s)
+    s = re.sub(r"(?<=\.)\s+(?=\d)", "", s)
+    s = re.sub(r"(?<=\d)\s+(?=\d\.)", "", s)
+    s = re.sub(r"(?<=\.\d)\s+(?=\d)", "", s)
+
+    # 2. Склейка разорванных по буквам кириллических слов и аббревиатур
+    toks = s.split()
+    has_imp = any(len(t) == 1 and t in IMPOSSIBLE_1_RU for t in toks)
+    short_ru = sum(1 for t in toks if len(t) <= 2 and re.fullmatch(r"[А-ЯЁа-яё]+", t))
+
+    if has_imp or short_ru >= 3:
+        merged = []
+        merged_from_frag = []
+        n = len(toks)
+        for i, cur in enumerate(toks):
+            if not merged:
+                merged.append(cur)
+                merged_from_frag.append(len(cur) <= 2)
+                continue
+            prev = merged[-1]
+            prev_frag = merged_from_frag[-1]
+            nxt = toks[i + 1] if i + 1 < n else ""
+
+            prev_ru = bool(re.fullmatch(r"[А-ЯЁа-яё]+", prev))
+            cur_ru = bool(re.fullmatch(r"[А-ЯЁа-яё]+", cur))
+            should_glue = False
+
+            if prev_ru and cur_ru:
+                # Разбитая заглавная аббревиатура: М М О Р П Г И / О Т
+                if prev.isupper() and cur.isupper() and len(cur) == 1:
+                    if not (len(prev) == 1 and nxt and nxt[0].islower()):
+                        should_glue = True
+                # Обычное слово, разбитое на кусочки
+                elif cur.islower() and not (prev.isupper() and len(prev) >= 2):
+                    if len(prev) == 1 and prev in IMPOSSIBLE_1_RU:
+                        should_glue = True
+                    elif len(cur) == 1 and cur in IMPOSSIBLE_1_RU:
+                        should_glue = True
+                    elif len(cur) <= 2 and cur not in COMMON_SHORT_RU:
+                        should_glue = True
+                    elif len(cur) <= 2 and cur in COMMON_SHORT_RU:
+                        nxt_is_frag = bool(
+                            nxt
+                            and re.fullmatch(r"[а-яё]{1,2}", nxt)
+                            and (len(nxt) == 1 and nxt in IMPOSSIBLE_1_RU or nxt not in COMMON_SHORT_RU)
+                        )
+                        if prev_frag or nxt_is_frag:
+                            should_glue = True
+                        elif len(cur) == 1 and cur in ("а", "я", "в", "у") and (not nxt or not nxt[0].islower()):
+                            should_glue = True
+
+            if should_glue:
+                merged[-1] = prev + cur
+                merged_from_frag[-1] = True
+            else:
+                merged.append(cur)
+                merged_from_frag.append(len(cur) <= 2)
+        s = " ".join(merged)
+
+    # 3. Разделяем слипшиеся фамилии/инициалы/коды (МарченковА.А. -> Марченков А.А.)
+    s = re.sub(r"([а-яё]{2})([А-ЯЁ])", r"\1 \2", s)
+    s = re.sub(r"([Гг]р\.?\s*\d\.?)([А-ЯЁа-яё])", r"\1 \2", s)
+    s = re.sub(r"(\.\d{2})([А-ЯЁ])", r"\1 \2", s)
+    s = re.sub(r"\b([А-ЯЁ])\.\s*([А-ЯЁ])\.(?!\w)", r"\1.\2.", s)
+    return " ".join(s.split())
+
+
 def norm_teacher(name):
     s = " ".join(str(name or "").split()).strip(" ,;")
+    s = re.sub(r"([а-яё])([А-ЯЁ]\.)", r"\1 \2", s)
     s = re.sub(r"([А-ЯЁ])\.\s+([А-ЯЁ])\.?", r"\1.\2.", s)
     s = re.sub(r"(\s[А-ЯЁ]\.[А-ЯЁ])$", r"\1.", s)
     return s
@@ -369,7 +470,6 @@ def classify_pdf(url, text, sec):
     u_low = dec_url.lower()
     fname = u_low.split("/")[-1]
 
-    # 1. Однозначная папка на spbkap.ru — самый надёжный признак
     if "/exams_prof/" in u_low:
         return "prof"
     if "/exams/" in u_low:
@@ -379,7 +479,6 @@ def classify_pdf(url, text, sec):
     if "/files/" in u_low:
         return "repl" if "замен" in fname else "week"
 
-    # 2. Имя файла
     if "пм_" in fname or "модул" in fname:
         return "prof"
     if "рэ_" in fname or "экзам" in fname:
@@ -387,7 +486,6 @@ def classify_pdf(url, text, sec):
     if "замен" in fname:
         return "repl"
 
-    # 3. Заголовок HTML (сначала экзамены, чтобы пустая секция «Замены» выше не съедала их)
     if "модул" in sec:
         return "prof"
     if "экзамен" in sec:
@@ -554,7 +652,27 @@ def lines_of(ws):
             cur, top = [w], w["top"]
     if cur:
         lines.append(cur)
-    return [" ".join(x["text"] for x in sorted(l, key=lambda w: w["x0"])) for l in lines]
+
+    out = []
+    for line in lines:
+        line = sorted(line, key=lambda w: w["x0"])
+        hs = [w["bottom"] - w["top"] for w in line if w["bottom"] > w["top"]]
+        lh = statistics.median(hs) if hs else 9.0
+        broken_line = any(len(w["text"]) == 1 and w["text"] in IMPOSSIBLE_1_RU for w in line)
+        glue_thr = lh * (0.34 if broken_line else 0.22)
+
+        s = line[0]["text"]
+        prev = line[0]
+        for w in line[1:]:
+            gap = w["x0"] - prev["x1"]
+            txt = w["text"]
+            if gap < glue_thr or (txt in (".", ",", ":", ";") and gap < lh * 0.45):
+                s += txt
+            else:
+                s += " " + txt
+            prev = w
+        out.append(s)
+    return out
 
 
 def join_lines(lines):
@@ -568,7 +686,7 @@ def join_lines(lines):
 
 
 def clean_cell(text, room_words):
-    t = " ".join(text.split())
+    t = fix_spaced_text(text)
     if not t or t.lower() in ("нет", "-", "—"):
         return None
     teachers = extract_teachers(t)
@@ -610,7 +728,8 @@ def parse_week_pdf_all(data):
     groups_map = {}
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         for page in pdf.pages:
-            words = page.extract_words(x_tolerance=2, y_tolerance=2)
+            page_h = page.filter(is_horizontal_char)
+            words = page_h.extract_words(x_tolerance=2, y_tolerance=2)
             rows = sorted((w for w in words if TIME_RE.match(w["text"])), key=lambda w: w["top"])
             if len(rows) < 6:
                 continue
@@ -678,13 +797,13 @@ def segments(ws, gap=8):
 
 
 def split_subject_teacher(lines):
-    raw = join_lines(lines)
+    raw = fix_spaced_text(join_lines(lines))
     teachers = extract_teachers(raw)
     if teachers:
         subj = " ".join(TEACHER_RE.sub(" ", raw).split()).strip(" .,-")
         return subj or raw, teachers[0]
     if len(lines) >= 2:
-        return join_lines(lines[:-1]), norm_teacher(lines[-1])
+        return fix_spaced_text(join_lines(lines[:-1])), norm_teacher(fix_spaced_text(lines[-1]))
     return raw, ""
 
 
@@ -693,7 +812,8 @@ def parse_replacements_all(data):
     repl, rooms = [], []
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         for page in pdf.pages:
-            words = page.extract_words(x_tolerance=2, y_tolerance=2)
+            page_h = page.filter(is_horizontal_char)
+            words = page_h.extract_words(x_tolerance=2, y_tolerance=2)
             heads = [
                 h
                 for h in group_headers(words)
@@ -758,7 +878,7 @@ def parse_replacements_all(data):
                         }
                     )
 
-            for ln in (page.extract_text() or "").splitlines():
+            for ln in (page_h.extract_text() or "").splitlines():
                 m = re.search(
                     r"(\S+(?:\s+[А-ЯЁ]\.\s?[А-ЯЁ]\.?)?)\s+(\d)\s*пара\s+гр\.?\s*"
                     r"(\d{2}\s+\d{1,3}[А-ЯЁа-яё]?-\d{2}|\d{1,3}[А-ЯЁа-яё]?(?:-\d{2})?)\s+каб\.?\s*(\S+)",
@@ -788,12 +908,11 @@ def strip_dates_times(s):
 
 
 def parse_prof_exams_all(data, campus):
-    """Разбирает ПМ_*.pdf: сначала через таблицы (устойчиво к переносам строк), затем текстовый фолбэк."""
     res = []
     seen = set()
 
     def add_item(d_iso, tm, grp, title, place, rooms, teachers):
-        title = " ".join(title.split()).strip(" .,-|")
+        title = fix_spaced_text(title).strip(" .,-|")
         if not title:
             return
         key = (d_iso, tm, grp, title[:28].lower())
@@ -815,7 +934,6 @@ def parse_prof_exams_all(data, campus):
         )
 
     with pdfplumber.open(io.BytesIO(data)) as pdf:
-        # 1. Табличный разбор
         for page in pdf.pages:
             for tbl in page.extract_tables() or []:
                 for row in tbl:
@@ -855,7 +973,6 @@ def parse_prof_exams_all(data, campus):
                             title_parts.append(cl)
                     add_item(d.isoformat(), tm, grp, " ".join(title_parts), place, rooms, teachers)
 
-        # 2. Текстовый фолбэк (если таблица без рамок)
         for page in pdf.pages:
             for ln in (page.extract_text() or "").splitlines():
                 line = " ".join(ln.split())
@@ -973,7 +1090,7 @@ def parse_regular_exam_pdf(data, url, title, campus):
                 and not re.fullmatch(r"\d{1,3}[А-ЯЁа-яё]?(/\d{1,3}[А-ЯЁа-яё]?)?", p)
                 and p != group_name
             ]
-            subj = " ".join(subj_parts).strip()
+            subj = fix_spaced_text(" ".join(subj_parts)).strip()
             if len(subj) < 3:
                 continue
 
@@ -1064,7 +1181,6 @@ def main():
             f"ПМ {len(found['prof'])}, РЭ {len(found['exam_files'])}"
         )
 
-        # Проверка новых разделов (Уч 3 / Басков) + сброс, если раздел пуст
         if WATCH_NEW_SECTIONS and cid in WATCH_TARGETS:
             for sec_key, label in WATCH_TARGETS[cid].items():
                 has_items = bool(found.get(sec_key))
@@ -1078,7 +1194,6 @@ def main():
                 else:
                     watched_seen.pop(watch_id, None)
 
-        # 1. Недельные PDF
         campus_week_dates = sorted(found["weeks"].keys())
         relevant_dates = [d for d in campus_week_dates if d >= this_monday]
         if not relevant_dates and campus_week_dates:
@@ -1109,7 +1224,6 @@ def main():
             except Exception as e:
                 print(f"  Неделя с {d:%d.%m}: ОШИБКА {e}")
 
-        # 2. Замены
         for d, url in sorted(found["repl"].items()):
             if d < this_monday:
                 continue
@@ -1123,7 +1237,6 @@ def main():
             except Exception as e:
                 print(f"  Замены на {d:%d.%m}: ОШИБКА {e}")
 
-        # 3. Экзамены по ПМ (плюс добавляем сами PDF в список файлов)
         for pf in found["prof"]:
             url = pf["url"]
             fname = unquote(url.split("/")[-1])
@@ -1143,7 +1256,6 @@ def main():
             except Exception as e:
                 print(f"  ПМ ({fname}): ОШИБКА {e}")
 
-        # 4. Файлы экзаменов по группам (РЭ_*.pdf)
         for ef in found["exam_files"]:
             hint = extract_group_hint(ef["title"], ef["url"])
             all_exam_files.append(

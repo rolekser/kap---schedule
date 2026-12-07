@@ -622,16 +622,8 @@
  ],
  "replacements": [],
  "room_changes": [],
- "exams": [
-  {
-   "date": "2026-11-30",
-   "time": "14:00",
-   "title": "ПМ.01",
-   "place": "Учительская,1",
-   "rooms": "44"
-  }
- ],
+ "exams": [],
  "exam_files": [],
  "watched_seen": {},
- "updated": "2026-12-05T01:05:31Z"
+ "updated": "2026-12-07T01:28:02Z"
 }

@@ -624,6 +624,9 @@
  "room_changes": [],
  "exams": [],
  "exam_files": [],
- "watched_seen": {},
- "updated": "2026-12-07T01:28:02Z"
+ "watched_seen": {
+  "uch3:exam_files": "2026-12-07",
+  "baskov:repl": "2026-12-07"
+ },
+ "updated": "2026-12-07T13:34:23Z"
 }

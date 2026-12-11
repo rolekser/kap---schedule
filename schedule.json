@@ -618,6 +618,266 @@
      "subgroups": false
     }
    ]
+  },
+  {
+   "start": "2026-12-14",
+   "campus": "uch1",
+   "lessons": [
+    {
+     "day": 0,
+     "pair": 3,
+     "subject": "УП.02",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 0,
+     "pair": 4,
+     "subject": "УП.02",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 0,
+     "pair": 5,
+     "subject": "УП.02",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 0,
+     "pair": 6,
+     "subject": "УП.02",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 1,
+     "pair": 2,
+     "subject": "МДК.05.01 ТВРППРОСС ЧПУ",
+     "teachers": [
+      "Ерошенков К.П."
+     ],
+     "rooms": [
+      "ак.з.",
+      "У3"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 1,
+     "pair": 3,
+     "subject": "МДК.05.01 ТВРППРОСС ЧПУ",
+     "teachers": [
+      "Ерошенков К.П."
+     ],
+     "rooms": [
+      "ак.з.",
+      "У3"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 1,
+     "pair": 4,
+     "subject": "УП.02",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 1,
+     "pair": 5,
+     "subject": "УП.02",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 2,
+     "pair": 4,
+     "subject": "УП.02",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 2,
+     "pair": 5,
+     "subject": "УП.02",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 2,
+     "pair": 6,
+     "subject": "УП.02",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 3,
+     "pair": 4,
+     "subject": "УП.02",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 3,
+     "pair": 5,
+     "subject": "УП.02",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 3,
+     "pair": 6,
+     "subject": "УП.02",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 4,
+     "pair": 4,
+     "subject": "УП.02",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 4,
+     "pair": 5,
+     "subject": "УП.02",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 4,
+     "pair": 6,
+     "subject": "УП.02",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 5,
+     "pair": 1,
+     "subject": "УП.02",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 5,
+     "pair": 2,
+     "subject": "УП.02",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 5,
+     "pair": 3,
+     "subject": "УП.02",
+     "teachers": [
+      "Федоров О.М."
+     ],
+     "rooms": [
+      "42"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 5,
+     "pair": 4,
+     "subject": "Классный час",
+     "teachers": [
+      "Добында М.К."
+     ],
+     "rooms": [
+      "28"
+     ],
+     "subgroups": false
+    }
+   ]
   }
  ],
  "replacements": [],
@@ -625,7 +885,8 @@
  "exams": [],
  "exam_files": [],
  "watched_seen": {
-  "uch3:exam_files": "2026-12-07"
+  "uch3:exam_files": "2026-12-07",
+  "baskov:repl": "2026-12-11"
  },
- "updated": "2026-12-08T13:30:41Z"
+ "updated": "2026-12-11T15:38:43Z"
 }

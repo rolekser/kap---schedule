@@ -6,9 +6,13 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Bundle
 import android.widget.RemoteViews
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.time.LocalDateTime
 
 abstract class BaseKapWidgetProvider(private val kind: WidgetKind) : AppWidgetProvider() {
@@ -35,6 +39,24 @@ abstract class BaseKapWidgetProvider(private val kind: WidgetKind) : AppWidgetPr
     }
 
     companion object {
+        private fun saveWidgetPng(ctx: Context, widgetId: Int, bmp: Bitmap): Uri? {
+            return try {
+                val dir = File(ctx.cacheDir, "widgets").apply { mkdirs() }
+                val prefix = "w_${widgetId}_"
+                dir.listFiles()?.forEach { f ->
+                    if (f.name.startsWith(prefix)) f.delete()
+                }
+                val fileName = "${prefix}${System.currentTimeMillis()}.png"
+                val outFile = File(dir, fileName)
+                FileOutputStream(outFile).use { fos ->
+                    bmp.compress(Bitmap.CompressFormat.PNG, 100, fos)
+                }
+                Uri.parse("content://${ctx.packageName}.widgetimg/$fileName")
+            } catch (_: Exception) {
+                null
+            }
+        }
+
         fun renderWidgets(
             ctx: Context,
             mgr: AppWidgetManager,
@@ -46,6 +68,7 @@ abstract class BaseKapWidgetProvider(private val kind: WidgetKind) : AppWidgetPr
             weather: JSONObject?
         ) {
             val now = LocalDateTime.now()
+            val density = ctx.resources.displayMetrics.density
             val intent = Intent(ctx, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
@@ -67,9 +90,15 @@ abstract class BaseKapWidgetProvider(private val kind: WidgetKind) : AppWidgetPr
                 val dpW = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, defW).takeIf { it > 0 } ?: defW
                 val dpH = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, defH).takeIf { it > 0 } ?: defH
 
-                val bmp = WidgetRenderer.render(kind, dpW, dpH, cfg, data, stale, weather, now)
                 val rv = RemoteViews(ctx.packageName, R.layout.widget_image)
-                rv.setImageViewBitmap(R.id.widget_img, bmp)
+                val crispBmp = WidgetRenderer.render(kind, dpW, dpH, density, cfg, data, stale, weather, now, forBinderFallback = false)
+                val uri = saveWidgetPng(ctx, id, crispBmp)
+                if (uri != null) {
+                    rv.setImageViewUri(R.id.widget_img, uri)
+                } else {
+                    val fbBmp = WidgetRenderer.render(kind, dpW, dpH, density, cfg, data, stale, weather, now, forBinderFallback = true)
+                    rv.setImageViewBitmap(R.id.widget_img, fbBmp)
+                }
                 rv.setOnClickPendingIntent(R.id.widget_root, pending)
                 mgr.updateAppWidget(id, rv)
             }

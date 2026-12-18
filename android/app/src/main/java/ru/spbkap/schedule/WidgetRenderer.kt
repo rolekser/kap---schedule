@@ -15,19 +15,20 @@ object WidgetRenderer {
     private const val CORAL = 0xFFFF8B8B.toInt()
     private const val WHITE = 0xFFFFFFFF.toInt()
 
-    private fun calcBitmapDims(dpW: Int, dpH: Int): Triple<Int, Int, Float> {
-        val wDp = dpW.coerceIn(130, 440).toFloat()
-        val hDp = dpH.coerceIn(110, 460).toFloat()
-        val maxPixels = 175_000f
-        val idealScale = 2.0f
-        val scale = min(idealScale, sqrt(maxPixels / (wDp * hDp)))
-        val pxW = (wDp * scale).toInt().coerceAtLeast(180)
-        val pxH = (hDp * scale).toInt().coerceAtLeast(150)
+    // Полная чёткость под родную плотность экрана (PNG отдаётся через ContentProvider, лимита Binder 1 МБ нет)
+    private fun calcBitmapDims(dpW: Int, dpH: Int, density: Float, forBinderFallback: Boolean = false): Triple<Int, Int, Float> {
+        val wDp = dpW.coerceIn(130, 460).toFloat()
+        val hDp = dpH.coerceIn(110, 480).toFloat()
+        val maxPixels = if (forBinderFallback) 170_000f else 1_150_000f
+        val targetScale = if (forBinderFallback) 2.0f else density.coerceIn(2.25f, 3.25f)
+        val scale = min(targetScale, sqrt(maxPixels / (wDp * hDp)))
+        val pxW = (wDp * scale).toInt().coerceAtLeast(220)
+        val pxH = (hDp * scale).toInt().coerceAtLeast(180)
         return Triple(pxW, pxH, scale)
     }
 
     private fun paint(color: Int, sp: Float, scale: Float, bold: Boolean = false): Paint =
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             this.color = color
             textSize = sp * scale
             typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
@@ -71,8 +72,19 @@ object WidgetRenderer {
         else -> ScheduleEngine.dayLabel(l)
     }
 
-    fun render(kind: WidgetKind, dpW: Int, dpH: Int, cfg: AppConfig, data: JSONObject?, stale: Boolean, weather: JSONObject?, now: LocalDateTime): Bitmap {
-        val (pxW, pxH, s) = calcBitmapDims(dpW, dpH)
+    fun render(
+        kind: WidgetKind,
+        dpW: Int,
+        dpH: Int,
+        density: Float,
+        cfg: AppConfig,
+        data: JSONObject?,
+        stale: Boolean,
+        weather: JSONObject?,
+        now: LocalDateTime,
+        forBinderFallback: Boolean = false
+    ): Bitmap {
+        val (pxW, pxH, s) = calcBitmapDims(dpW, dpH, density, forBinderFallback)
         val bmp = Bitmap.createBitmap(pxW, pxH, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val w = pxW.toFloat()
@@ -80,7 +92,7 @@ object WidgetRenderer {
 
         if (cfg.group.isBlank()) {
             drawBg(c, w, h, s, 0xFF1C2434.toInt(), 0xFF111622.toInt())
-            val p1 = paint(GOLD, 15f, s, true)
+            val p1 = paint(GOLD, 15.5f, s, true)
             val p2 = paint(alphaColor(WHITE, 0.85f), 11.5f, s, false)
             c.drawText(fitText("Расписание КАП ⚙️", p1, w - 28f * s), 14f * s, h * 0.45f, p1)
             c.drawText(fitText("Нажми, чтобы выбрать группу", p2, w - 28f * s), 14f * s, h * 0.45f + 20f * s, p2)
@@ -125,63 +137,77 @@ object WidgetRenderer {
         val th = ScheduleEngine.themeOf(top.name)
         drawBg(c, w, h, s, th.c1, th.c2)
 
-        val pad = 11f * s
-        val isTall = dpH >= 220
+        val pad = 12f * s
+        val isTall = dpH >= 210
 
         if (isTall) {
             var y = pad
             if (leave != null) {
-                val bh = 24f * s
-                drawBox(c, RectF(pad, y, w - pad, y + bh), 9f * s, alphaColor(Color.BLACK, 0.28f))
-                val lp = paint(if (leave.late) CORAL else MINT, 10.5f, s, true)
-                val wp = paint(alphaColor(WHITE, 0.92f), 10.5f, s, true)
+                val bh = 27f * s
+                drawBox(c, RectF(pad, y, w - pad, y + bh), 10f * s, alphaColor(Color.BLACK, 0.28f))
+                val lp = paint(if (leave.late) CORAL else MINT, 11f, s, true)
+                val wp = paint(alphaColor(WHITE, 0.92f), 11f, s, true)
                 val ww = if (leave.weather.isNotBlank()) wp.measureText(leave.weather) + 8f * s else 0f
-                c.drawText(fitText(leave.text, lp, w - pad * 2 - 14f * s - ww), pad + 8f * s, y + 16f * s, lp)
-                if (leave.weather.isNotBlank()) drawTextRight(c, leave.weather, w - pad - 8f * s, y + 16f * s, wp, ww)
-                y += bh + 7f * s
+                val by = y + bh * 0.67f
+                c.drawText(fitText(leave.text, lp, w - pad * 2 - 16f * s - ww), pad + 9f * s, by, lp)
+                if (leave.weather.isNotBlank()) drawTextRight(c, leave.weather, w - pad - 9f * s, by, wp, ww)
+                y += bh + 8f * s
             }
-            val footH = 18f * s
-            val gap = 8f * s
+            val footH = 19f * s
+            val gap = 9f * s
             val boxH = (h - y - pad - footH - gap) / 2f
 
             fun drawLessonBox(rect: RectF, l: LessonItem, primary: Boolean, head: String) {
-                drawBox(c, rect, 13f * s, if (primary) alphaColor(WHITE, 0.14f) else alphaColor(Color.BLACK, 0.24f))
-                val lx = rect.left + 10f * s
-                val rx = rect.right - 10f * s
-                val innerW = rect.width() - 20f * s
-                val hp = paint(if (primary && current != null) GOLD else alphaColor(WHITE, 0.72f), 9f, s, true)
-                val wp = paint(GOLD, 10f, s, true)
+                drawBox(c, rect, 14f * s, if (primary) alphaColor(WHITE, 0.14f) else alphaColor(Color.BLACK, 0.24f))
+                val lx = rect.left + 12f * s
+                val rx = rect.right - 12f * s
+                val innerW = rect.width() - 24f * s
+
+                val hp = paint(if (primary && current != null) GOLD else alphaColor(WHITE, 0.72f), 9.5f, s, true)
+                val wp = paint(GOLD, 10.5f, s, true)
                 val wt = whenText(l, now)
                 val ww = wp.measureText(wt) + 6f * s
-                c.drawText(fitText(head + (if (l.changed) " · ⚠ ЗАМЕНА" else "") + (if (primary && stale) " · ОФЛ" else ""), hp, innerW - ww), lx, rect.top + 15f * s, hp)
-                drawTextRight(c, wt, rx, rect.top + 15f * s, wp, ww)
+                val headY = rect.top + 17f * s
+                c.drawText(fitText(head + (if (l.changed) " · ⚠ ЗАМЕНА" else "") + (if (primary && stale) " · ОФЛ" else ""), hp, innerW - ww), lx, headY, hp)
+                drawTextRight(c, wt, rx, headY, wp, ww)
 
-                val tp = paint(WHITE, if (primary) 14f else 13f, s, true)
-                val lth = ScheduleEngine.themeOf(l.name)
-                c.drawText(fitText("${lth.emoji} ${l.name}", tp, innerW), lx, rect.top + 35f * s, tp)
+                val botY = rect.bottom - (if (primary && current != null) 16f * s else 11f * s)
+                val midCenterY = (headY + botY) * 0.5f
 
                 val meta = mutableListOf<String>()
                 if (l.teachers.isNotEmpty()) meta.add(l.teachers.joinToString(", "))
                 if (l.subgroupPicked > 0) meta.add("${l.subgroupPicked} подгр.")
                 if (l.was != null) meta.add("было: ${ScheduleEngine.shortName(l.was, 14)}")
+
+                val tp = paint(WHITE, if (primary) 16f else 14.5f, s, true)
+                val lth = ScheduleEngine.themeOf(l.name)
+                val titleY = if (meta.isNotEmpty()) midCenterY - 2f * s else midCenterY + 4f * s
+                c.drawText(fitText("${lth.emoji} ${l.name}", tp, innerW), lx, titleY, tp)
+
                 if (meta.isNotEmpty()) {
-                    val mp = paint(alphaColor(WHITE, 0.72f), 9.5f, s, false)
-                    c.drawText(fitText(meta.joinToString(" · "), mp, innerW), lx, rect.top + 49f * s, mp)
+                    val mp = paint(alphaColor(WHITE, 0.74f), 10.5f, s, false)
+                    c.drawText(fitText(meta.joinToString(" · "), mp, innerW), lx, titleY + 15f * s, mp)
                 }
 
-                val tmP = paint(WHITE, if (primary) 14.5f else 13.5f, s, true)
-                val locP = paint(alphaColor(WHITE, 0.9f), 10f, s, true)
+                val tmP = paint(WHITE, if (primary) 16.5f else 15f, s, true)
+                val locP = paint(alphaColor(WHITE, 0.92f), 10.5f, s, true)
                 val loc = listOfNotNull(l.room.ifBlank { null }, l.place?.short).joinToString(" · ")
-                val botY = rect.bottom - (if (primary && current != null) 14f * s else 9f * s)
                 val tmStr = "${l.start.format(ScheduleEngine.HM_FMT)}–${l.end.format(ScheduleEngine.HM_FMT)}"
                 c.drawText(tmStr, lx, botY, tmP)
-                if (loc.isNotBlank()) drawTextRight(c, loc, rx, botY, locP, innerW - tmP.measureText(tmStr) - 8f * s)
+                if (loc.isNotBlank()) {
+                    val maxLocW = innerW - tmP.measureText(tmStr) - 10f * s
+                    val locFit = fitText(loc, locP, maxLocW)
+                    val tw = locP.measureText(locFit)
+                    val pillRect = RectF(rx - tw - 12f * s, botY - 12.5f * s, rx, botY + 4f * s)
+                    drawBox(c, pillRect, 6f * s, alphaColor(Color.BLACK, 0.24f))
+                    c.drawText(locFit, rx - tw - 6f * s, botY, locP)
+                }
 
                 if (primary && current != null) {
                     val total = Duration.between(l.start, l.end).toMillis().coerceAtLeast(1L)
                     val passed = Duration.between(l.start, now).toMillis().coerceIn(0L, total)
                     val ratio = (passed.toFloat() / total.toFloat()).coerceIn(0.03f, 1f)
-                    val barY = rect.bottom - 7f * s
+                    val barY = rect.bottom - 7.5f * s
                     drawBox(c, RectF(lx, barY, rx, barY + 3.5f * s), 2f * s, alphaColor(WHITE, 0.22f))
                     drawBox(c, RectF(lx, barY, lx + innerW * ratio, barY + 3.5f * s), 2f * s, GOLD)
                 }
@@ -195,18 +221,18 @@ object WidgetRenderer {
                 else "${if (current != null) "СЛЕДУЮЩАЯ" else "ПОТОМ"} · ${bot.num ?: "★"} ПАРА"
                 drawLessonBox(RectF(pad, y, w - pad, y + boxH), bot, false, botHead)
             } else {
-                drawBox(c, RectF(pad, y, w - pad, y + boxH), 13f * s, alphaColor(Color.BLACK, 0.22f))
-                val p1 = paint(alphaColor(WHITE, 0.65f), 9f, s, true)
-                val p2 = paint(WHITE, 12.5f, s, true)
-                c.drawText("ПОСЛЕ ЭТОЙ ПАРЫ", pad + 10f * s, y + 18f * s, p1)
-                c.drawText("Пар больше нет — можно отдыхать 🎉", pad + 10f * s, y + 40f * s, p2)
+                drawBox(c, RectF(pad, y, w - pad, y + boxH), 14f * s, alphaColor(Color.BLACK, 0.22f))
+                val p1 = paint(alphaColor(WHITE, 0.65f), 9.5f, s, true)
+                val p2 = paint(WHITE, 13f, s, true)
+                c.drawText("ПОСЛЕ ЭТОЙ ПАРЫ", pad + 12f * s, y + 20f * s, p1)
+                c.drawText("Пар больше нет — можно отдыхать 🎉", pad + 12f * s, y + boxH * 0.56f, p2)
             }
 
             val activeOffset = if (current != null) 0 else top.offset
             val dayList = all.filter { it.offset == activeOffset }
-            drawDots(c, pad, h - pad - 5f * s, 5.5f * s, dayList, now)
+            drawDots(c, pad, h - pad - 5.5f * s, 6f * s, dayList, now)
             if (dayList.isNotEmpty()) {
-                val fp = paint(alphaColor(WHITE, 0.8f), 9.5f, s, true)
+                val fp = paint(alphaColor(WHITE, 0.82f), 10f, s, true)
                 val dTag = if (activeOffset == 0) "Сегодня" else ScheduleEngine.dayLabel(dayList.first())
                 val fTxt = "$dTag: ${ScheduleEngine.pluralPairs(dayList.size)} · до ${dayList.last().end.format(ScheduleEngine.HM_FMT)}"
                 drawTextRight(c, fTxt, w - pad, h - pad, fp, w * 0.72f)
@@ -222,20 +248,20 @@ object WidgetRenderer {
                 val hp = paint(if (isLeft && current != null) GOLD else alphaColor(WHITE, 0.72f), 8.5f, s, true)
                 c.drawText(fitText(head + (if (l.changed) " ⚠" else ""), hp, iw), lx, rect.top + 15f * s, hp)
 
-                val tp = paint(WHITE, 12f, s, true)
-                c.drawText(fitText("${ScheduleEngine.themeOf(l.name).emoji} ${l.name}", tp, iw), lx, rect.top + 33f * s, tp)
+                val tp = paint(WHITE, 12.5f, s, true)
+                c.drawText(fitText("${ScheduleEngine.themeOf(l.name).emoji} ${l.name}", tp, iw), lx, rect.top + 34f * s, tp)
 
-                val tmP = paint(WHITE, 13.5f, s, true)
-                c.drawText("${l.start.format(ScheduleEngine.HM_FMT)}–${l.end.format(ScheduleEngine.HM_FMT)}", lx, rect.top + 53f * s, tmP)
+                val tmP = paint(WHITE, 14f, s, true)
+                c.drawText("${l.start.format(ScheduleEngine.HM_FMT)}–${l.end.format(ScheduleEngine.HM_FMT)}", lx, rect.top + 55f * s, tmP)
 
                 if (isLeft && leave != null) {
                     val lvP = paint(if (leave.late) CORAL else MINT, 9.5f, s, true)
                     val lStr = (if (leave.late) "🏃 Пора!" else "🚶 в ${leave.leaveAt.format(ScheduleEngine.HM_FMT)}") +
                         (if (leave.weather.isNotBlank()) " · ${leave.weather}" else "")
-                    c.drawText(fitText(lStr, lvP, iw), lx, rect.top + 69f * s, lvP)
+                    c.drawText(fitText(lStr, lvP, iw), lx, rect.top + 71f * s, lvP)
                 } else {
                     val wp = paint(GOLD, 9.5f, s, true)
-                    c.drawText(fitText(whenText(l, now), wp, iw), lx, rect.top + 69f * s, wp)
+                    c.drawText(fitText(whenText(l, now), wp, iw), lx, rect.top + 71f * s, wp)
                 }
 
                 val locP = paint(alphaColor(WHITE, 0.88f), 9.5f, s, true)
@@ -332,12 +358,12 @@ object WidgetRenderer {
             val rx = rect.right - 8f * s
             val iw = rect.width() - 16f * s
             if (isTall && rowH >= 32f * s) {
-                val sp = paint(alphaColor(if (isCur) GOLD else WHITE, dim), 11f, s, true)
-                val tp = paint(alphaColor(WHITE, if (isDone) 0.4f else 0.88f), 10f, s, true)
+                val sp = paint(alphaColor(if (isCur) GOLD else WHITE, dim), 11.5f, s, true)
+                val tp = paint(alphaColor(WHITE, if (isDone) 0.4f else 0.88f), 10.5f, s, true)
                 val tmStr = "${l.start.format(ScheduleEngine.HM_FMT)}–${l.end.format(ScheduleEngine.HM_FMT)}"
                 val tmW = tp.measureText(tmStr) + 6f * s
-                c.drawText(fitText("${l.num ?: "★"} · ${ScheduleEngine.themeOf(l.name).emoji} ${if (l.changed) "⚠ " else ""}${l.name}", sp, iw - tmW), lx, rect.top + 14f * s, sp)
-                drawTextRight(c, tmStr, rx, rect.top + 14f * s, tp, tmW)
+                c.drawText(fitText("${l.num ?: "★"} · ${ScheduleEngine.themeOf(l.name).emoji} ${if (l.changed) "⚠ " else ""}${l.name}", sp, iw - tmW), lx, rect.top + 15f * s, sp)
+                drawTextRight(c, tmStr, rx, rect.top + 15f * s, tp, tmW)
 
                 val mp = paint(alphaColor(WHITE, if (isDone) 0.35f else 0.72f), 9.5f, s, false)
                 val loc = listOfNotNull(l.room.ifBlank { null }, l.place?.short, l.teachers.firstOrNull()).joinToString(" · ")
@@ -443,7 +469,7 @@ object WidgetRenderer {
                 } else {
                     val cnt = lessons.size.coerceAtMost(6)
                     val avail = rect.height() - 18f * s
-                    val step = (avail / cnt).coerceAtMost(13f * s)
+                    val step = (avail / cnt).coerceAtMost(13.5f * s)
                     val fSp = if (isTall) (if (cnt >= 6) 8f else if (cnt == 5) 8.6f else 9.3f) else (if (cnt >= 5) 6.8f else 7.5f)
                     var ly = rect.top + 23f * s
                     for (l in lessons.take(6)) {

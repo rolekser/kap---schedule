@@ -42,7 +42,7 @@
     text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:5px; cursor:pointer;
   }
   .btn:active{opacity:.72;}
-  .btn.icon{width:36px;height:36px;padding:0;font-size:16px;border-radius:11px;}
+  .btn.icon{width:35px;height:35px;padding:0;font-size:15px;border-radius:11px;}
   .btn.primary{background:var(--gold);color:#131722;border-color:var(--gold);font-weight:800;}
   .btn.spin{opacity:.6;pointer-events:none;}
   .search-wrap{position:relative;margin-bottom:8px;}
@@ -168,8 +168,6 @@
   .past-divider{margin:18px 2px 8px;padding-top:12px;border-top:1px solid var(--line);font-size:11.5px;font-weight:800;text-transform:uppercase;color:var(--muted);}
   .legend{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px;font-size:11px;color:var(--muted);}
   .lg-dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px;vertical-align:middle;}
-
-  /* Модалка настроек */
   .modal-back{
     position:fixed;inset:0;z-index:50;background:rgba(6,9,15,.82);
     backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
@@ -213,11 +211,24 @@
     padding:9px 11px;border-radius:11px;background:var(--card);border:1px solid var(--line);margin-top:8px;cursor:pointer;
   }
   .toast{
-    position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:60;
+    position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:70;
     background:#1f2a40;color:#fff;border:1px solid var(--line);border-radius:999px;
     padding:8px 16px;font-size:12.5px;font-weight:600;display:none;
     box-shadow:0 8px 24px rgba(0,0,0,.45);
   }
+
+  .guide-banner{
+    background:rgba(255,212,121,.11);border:1px solid rgba(255,212,121,.34);
+    border-radius:12px;padding:9px 11px;margin-bottom:12px;cursor:pointer;
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+  }
+  .guide-banner:active{opacity:.75;}
+  .guide-sec{margin-bottom:12px;}
+  .guide-sec h4{margin:0 0 5px;font-size:13.5px;color:var(--gold);}
+  .guide-sec ol,.guide-sec ul{margin:4px 0 0;padding-left:18px;font-size:12.8px;color:var(--text);}
+  .guide-sec li{margin:4px 0;}
+  .guide-sec code{background:rgba(255,255,255,.1);padding:1px 5px;border-radius:5px;font-size:12px;color:var(--gold);}
+
 </style>
 </head>
 <body>
@@ -229,6 +240,7 @@
     </div>
     <div class="top-actions">
       <button class="btn icon" id="refreshBtn" title="Обновить">↻</button>
+      <button class="btn icon" id="helpBtn" title="Инструкция по настройке и виджетам">❓</button>
       <button class="btn icon" id="settingsBtn" title="Группа, куратор и настройки">⚙️</button>
       <a class="btn icon" id="siteBtn" href="https://spbkap.ru/students/schedule/uchitelskaya" target="_blank" rel="noopener" title="Открыть сайт КАП">🌐</a>
     </div>
@@ -257,6 +269,19 @@
   </div>
 </div>
 
+<div class="modal-back" id="guideModal" style="z-index:55;">
+  <div class="modal">
+    <div class="modal-head">
+      <div style="font-size:16px;font-weight:800;">📖 Инструкция по настройке</div>
+      <button class="btn" id="guideCloseBtn" style="padding:5px 9px;">✕</button>
+    </div>
+    <div class="modal-body" id="guideBody"></div>
+    <div class="modal-foot">
+      <button class="btn primary" id="guideOkBtn">Понятно</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -271,12 +296,7 @@ var PAIR_TIMES = [
 var DAY_FULL = ["Понедельник","Вторник","Среда","Четверг","Пятница","Суббота"];
 var DAY_FULL_BY_JS = ["Воскресенье","Понедельник","Вторник","Среда","Четверг","Пятница","Суббота"];
 
-var UCH_FLOORS = [
-  [1, 10, 1],
-  [11, 16, 2],
-  [17, 22, 3],
-  [23, 30, 4]
-];
+var UCH_FLOORS = [[1,10,1],[11,16,2],[17,22,3],[23,30,4]];
 
 var DEFAULT_CAMPUSES = {
   uch1: {name:"Учительская 1/5",short:"Уч. 1/5",url:"https://spbkap.ru/students/schedule/uchitelskaya",lat:60.036,lon:30.405},
@@ -286,70 +306,40 @@ var DEFAULT_CAMPUSES = {
 };
 
 var DEFAULT_CFG = {
-  group: "",
-  slug: "",
-  campus: "uch1",
-  subgroup: 0,
-  travelUch1: 20,
-  travelUch3: 15,
-  travelKamen: 45,
-  travelBaskov: 45,
-  curator: "",
-  showArchive: true,
-  pushEnabled: true
+  group:"", slug:"", campus:"uch1", subgroup:0,
+  travelUch1:20, travelUch3:15, travelKamen:45, travelBaskov:45,
+  curator:"", showArchive:true, pushEnabled:true
 };
 
 function esc(s){
-  return String(s == null ? "" : s)
-    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 }
 function pad2(n){ return n < 10 ? "0" + n : String(n); }
 function parseIso(s){ var p = String(s).split("-"); return new Date(+p[0], +p[1]-1, +p[2]); }
 function toIso(d){ return d.getFullYear() + "-" + pad2(d.getMonth()+1) + "-" + pad2(d.getDate()); }
 function addDays(d, n){ var x = new Date(d.getTime()); x.setDate(x.getDate()+n); return x; }
 function fmtDM(d){ return pad2(d.getDate()) + "." + pad2(d.getMonth()+1); }
-function fmtDMY(s){
-  if(!s) return "";
-  var p = String(s).split("-");
-  return p.length === 3 ? (p[2] + "." + p[1] + "." + p[0]) : s;
-}
+function fmtDMY(s){ var p = String(s||"").split("-"); return p.length === 3 ? (p[2] + "." + p[1] + "." + p[0]) : (s || ""); }
 function fmtHM(d){ return d.getHours() + ":" + pad2(d.getMinutes()); }
-function atTime(d, hhmm){
-  var p = hhmm.split(":"); var x = new Date(d.getTime());
-  x.setHours(+p[0], +p[1], 0, 0); return x;
-}
+function atTime(d, hhmm){ var p = hhmm.split(":"); var x = new Date(d.getTime()); x.setHours(+p[0], +p[1], 0, 0); return x; }
 function humanMins(ms){
   var m = Math.max(1, Math.ceil(ms / 60000));
   if(m < 60) return m + " мин";
   var h = Math.floor(m / 60), r = m % 60;
   return r === 0 ? (h + " ч") : (h + " ч " + r + " мин");
 }
-function normSubjKey(s){
-  return String(s||"").toLowerCase().replace(/ё/g,"е").replace(/\s+/g," ").trim().replace(/[.,]+$/,"");
-}
+function normSubjKey(s){ return String(s||"").toLowerCase().replace(/ё/g,"е").replace(/\s+/g," ").trim().replace(/[.,]+$/,""); }
 function normTeacher(s){
-  return String(s||"")
-    .replace(/\s+/g," ")
-    .replace(/([А-ЯЁ])\.\s+([А-ЯЁ])\.?/g,"$1.$2.")
-    .replace(/(\s[А-ЯЁ]\.[А-ЯЁ])$/,"$1.")
-    .trim();
+  return String(s||"").replace(/\s+/g," ").replace(/([А-ЯЁ])\.\s+([А-ЯЁ])\.?/g,"$1.$2.").replace(/(\s[А-ЯЁ]\.[А-ЯЁ])$/,"$1.").trim();
 }
-function groupNum(g){
-  var p = String(g||"").trim().split(" ");
-  var t = p.length >= 2 ? p[1] : p[0];
-  return (t||"").split("-")[0].toUpperCase();
-}
+function groupNum(g){ var p = String(g||"").trim().split(" "); return ((p.length >= 2 ? p[1] : p[0]) || "").split("-")[0].toUpperCase(); }
 function showToast(msg){
-  var el = document.getElementById("toast");
-  el.textContent = msg;
-  el.style.display = "block";
-  clearTimeout(showToast._t);
-  showToast._t = setTimeout(function(){ el.style.display = "none"; }, 2200);
+  var el = document.getElementById("toast"); el.textContent = msg; el.style.display = "block";
+  clearTimeout(showToast._t); showToast._t = setTimeout(function(){ el.style.display = "none"; }, 2200);
 }
 function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 function lsSet(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
 
-// ─── Конфиг + мост для Android APK ───
 function hasAndroid(){ return !!(window.AndroidApp && typeof window.AndroidApp.saveConfig === "function"); }
 function loadCfg(){
   var raw = null;
@@ -360,8 +350,7 @@ function loadCfg(){
   var cfg = Object.assign({}, DEFAULT_CFG);
   if(raw){
     try{
-      var p = JSON.parse(raw);
-      Object.assign(cfg, p);
+      var p = JSON.parse(raw); Object.assign(cfg, p);
       if(p.travelOther != null){
         if(p.travelKamen == null) cfg.travelKamen = +p.travelOther || 45;
         if(p.travelBaskov == null) cfg.travelBaskov = +p.travelOther || 45;
@@ -374,105 +363,74 @@ function loadCfg(){
   return cfg;
 }
 function saveCfg(cfg){
-  var s = JSON.stringify(cfg);
-  lsSet("kap_cfg_v1", s);
+  var s = JSON.stringify(cfg); lsSet("kap_cfg_v1", s);
   if(hasAndroid()){ try{ window.AndroidApp.saveConfig(s); }catch(e){} }
 }
 
 var CFG = loadCfg();
-var PAYLOAD = { all: null, index: null, weather: null };
+var PAYLOAD = { all:null, index:null, weather:null };
 
 function campusInfo(cid){
   var map = (PAYLOAD.all && PAYLOAD.all.campuses) || (PAYLOAD.index && PAYLOAD.index.campuses) || DEFAULT_CAMPUSES;
   return map[cid] || DEFAULT_CAMPUSES[cid] || DEFAULT_CAMPUSES.uch1;
 }
-function floorOf(n){
-  for(var i=0;i<UCH_FLOORS.length;i++){
-    if(n >= UCH_FLOORS[i][0] && n <= UCH_FLOORS[i][1]) return UCH_FLOORS[i][2];
-  }
-  return null;
-}
+function floorOf(n){ for(var i=0;i<UCH_FLOORS.length;i++) if(n >= UCH_FLOORS[i][0] && n <= UCH_FLOORS[i][1]) return UCH_FLOORS[i][2]; return null; }
 function resolveRoomMeta(rooms, cid){
-  if(cid !== "uch1" && cid !== "uch3"){
-    return {place: campusInfo(cid).short, campuses: [cid], mainCampus: cid};
-  }
+  if(cid !== "uch1" && cid !== "uch3") return {place: campusInfo(cid).short, campuses:[cid], mainCampus:cid};
   var labels = [], cids = [];
   for(var i=0;i<rooms.length;i++){
     var parts = String(rooms[i]).split(/[\/,\s]+/);
     for(var j=0;j<parts.length;j++){
-      var m = parts[j].match(/^(\d+)/);
-      if(!m) continue;
-      var n = parseInt(m[1], 10);
-      var lbl = "", rCid = "";
+      var m = parts[j].match(/^(\d+)/); if(!m) continue;
+      var n = parseInt(m[1], 10), lbl = "", rCid = "";
       if(n >= 1 && n <= 30){ lbl = "Уч.1 к.1"; rCid = "uch1"; }
       else if(n >= 31 && n <= 79){ lbl = "Уч.1 к.2"; rCid = "uch1"; }
       else if(n >= 80){ lbl = "Уч.3"; rCid = "uch3"; }
       if(lbl){
-        var fl = floorOf(n);
-        var fullLbl = fl ? (lbl + " · " + fl + " эт.") : lbl;
+        var fl = floorOf(n), fullLbl = fl ? (lbl + " · " + fl + " эт.") : lbl;
         if(labels.indexOf(fullLbl) === -1) labels.push(fullLbl);
         if(cids.indexOf(rCid) === -1) cids.push(rCid);
       }
     }
   }
-  if(!labels.length) return {place: campusInfo(cid).short, campuses: [cid], mainCampus: cid};
-  return {place: labels.join(" / "), campuses: cids, mainCampus: cids[0]};
+  return labels.length ? {place:labels.join(" / "), campuses:cids, mainCampus:cids[0]} : {place:campusInfo(cid).short, campuses:[cid], mainCampus:cid};
 }
 function pickRooms(rooms, isMine){
   var list = [];
-  (rooms || []).forEach(function(r){
-    String(r).split("/").forEach(function(p){ p = p.trim(); if(p) list.push(p); });
-  });
+  (rooms || []).forEach(function(r){ String(r).split("/").forEach(function(p){ p = p.trim(); if(p) list.push(p); }); });
   var picked = 0;
-  if(isMine && CFG.subgroup > 0 && list.length >= CFG.subgroup){
-    list = [list[CFG.subgroup - 1]];
-    picked = CFG.subgroup;
-  }
-  return { rooms: list, picked: picked };
+  if(isMine && CFG.subgroup > 0 && list.length >= CFG.subgroup){ list = [list[CFG.subgroup - 1]]; picked = CFG.subgroup; }
+  return { rooms:list, picked:picked };
 }
 
-// ─── Сеть + кэш ───
 function fetchJsonPair(relName, cacheKey){
-  var bust = "?t=" + Date.now();
-  var urls = [];
+  var bust = "?t=" + Date.now(), urls = [];
   if(/^https?:/i.test(location.protocol) && location.hostname.indexOf("github.io") !== -1){
-    urls.push("./" + relName + bust);
-    urls.push(RAW_BASE + relName + bust);
+    urls.push("./" + relName + bust); urls.push(RAW_BASE + relName + bust);
   } else {
-    urls.push(RAW_BASE + relName + bust);
-    urls.push("./" + relName + bust);
+    urls.push(RAW_BASE + relName + bust); urls.push("./" + relName + bust);
   }
   function tryIdx(i){
     if(i >= urls.length) return Promise.reject(new Error("fail " + relName));
-    return fetch(urls[i], {cache:"no-store"}).then(function(r){
-      if(!r.ok) throw new Error("HTTP " + r.status);
-      return r.json();
-    }).then(function(data){
-      lsSet(cacheKey, JSON.stringify(data));
-      return {data:data, stale:false};
-    }).catch(function(){ return tryIdx(i + 1); });
+    return fetch(urls[i], {cache:"no-store"}).then(function(r){ if(!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function(data){ lsSet(cacheKey, JSON.stringify(data)); return {data:data, stale:false}; })
+      .catch(function(){ return tryIdx(i + 1); });
   }
   return tryIdx(0).catch(function(){
     var cached = lsGet(cacheKey);
-    if(cached){ try{ return {data: JSON.parse(cached), stale: true}; }catch(e){} }
-    return {data: null, stale: true};
+    if(cached){ try{ return {data:JSON.parse(cached), stale:true}; }catch(e){} }
+    return {data:null, stale:true};
   });
 }
 
 function loadWeatherForCampus(cid){
-  var ci = campusInfo(cid);
-  var lat = ci.lat || 60.036, lon = ci.lon || 30.405;
-  var cKey = "kap_weather_" + cid;
+  var ci = campusInfo(cid), lat = ci.lat || 60.036, lon = ci.lon || 30.405, cKey = "kap_weather_" + cid;
   var cachedRaw = lsGet(cKey);
   if(cachedRaw){
-    try{
-      var cObj = JSON.parse(cachedRaw);
-      if(cObj && cObj._ts && Date.now() - cObj._ts < 40 * 60 * 1000) return Promise.resolve(cObj);
-    }catch(e){}
+    try{ var cObj = JSON.parse(cachedRaw); if(cObj && cObj._ts && Date.now() - cObj._ts < 40 * 60 * 1000) return Promise.resolve(cObj); }catch(e){}
   }
   var url = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon
-    + "&current=temperature_2m,weather_code&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max,weather_code"
-    + "&timezone=auto&forecast_days=2";
+    + "&current=temperature_2m,weather_code&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max,weather_code&timezone=auto&forecast_days=2";
   return fetch(url).then(function(r){ return r.json(); }).then(function(w){
     if(w && w.current && w.daily){ w._ts = Date.now(); lsSet(cKey, JSON.stringify(w)); return w; }
     return null;
@@ -496,70 +454,45 @@ function weatherSummary(weather, offset){
   var dCode = (weather.daily.weather_code || [])[offset] || 0;
   var cCode = weather.current ? weather.current.weather_code : dCode;
   var prob = (weather.daily.precipitation_probability_max || [])[offset] || 0;
-  var info = wmoInfo(offset === 0 ? cCode : dCode);
-  var dInfo = wmoInfo(dCode);
+  var info = wmoInfo(offset === 0 ? cCode : dCode), dInfo = wmoInfo(dCode);
   var fmtT = function(t){ var n = Math.round(t); return (n > 0 ? "+" : "") + n + "°"; };
-  var tStr = (offset === 0 && weather.current)
-    ? fmtT(weather.current.temperature_2m)
-    : (fmtT(weather.daily.temperature_2m_min[offset]) + ".." + fmtT(weather.daily.temperature_2m_max[offset]));
+  var tStr = (offset === 0 && weather.current) ? fmtT(weather.current.temperature_2m) : (fmtT(weather.daily.temperature_2m_min[offset]) + ".." + fmtT(weather.daily.temperature_2m_max[offset]));
   var tip = (info.rain || dInfo.rain || prob >= 55) ? " · зонт" : ((info.snow || dInfo.snow) ? " · снег" : "");
   return info.icon + " " + tStr + tip;
 }
 
-// ─── Индекс базы ───
-var NOW = new Date();
-var TODAY = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate());
-var TODAY_ISO = toIso(TODAY);
-var TMRW_ISO = toIso(addDays(TODAY, 1));
+var NOW = new Date(), TODAY = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate());
+var TODAY_ISO = toIso(TODAY), TMRW_ISO = toIso(addDays(TODAY, 1));
 
 var DB = {
-  weeksList: [], entries: [], entryBySlot: {},
-  teachers: {}, subjects: {}, groups: {},
-  exams: [], examFiles: [], replItems: [],
-  consultations: [], consultationFiles: [],
-  teacherFullNames: {}, alerts: [], slugByGroup: {}
+  weeksList:[], entries:[], entryBySlot:{}, teachers:{}, subjects:{}, groups:{},
+  exams:[], examFiles:[], replItems:[], consultations:[], consultationFiles:[],
+  teacherFullNames:{}, alerts:[], slugByGroup:{}
 };
-
-var MY = {
-  group: "", campus: "uch1", replCount: 0,
-  activeSubj: {}, histSubj: {}, activeTeachers: {}, histTeachers: {}
-};
+var MY = { group:"", campus:"uch1", replCount:0, activeSubj:{}, histSubj:{}, activeTeachers:{}, histTeachers:{} };
 
 function findTeacherKey(raw){
-  var n = normTeacher(raw);
-  if(!n) return "";
+  var n = normTeacher(raw); if(!n) return "";
   if(DB.teachers[n]) return n;
-  var low = n.toLowerCase();
-  var keys = Object.keys(DB.teachers);
+  var low = n.toLowerCase(), keys = Object.keys(DB.teachers);
   for(var i=0;i<keys.length;i++) if(keys[i].toLowerCase() === low) return keys[i];
   var m = keys.filter(function(k){ return k.toLowerCase().indexOf(low + " ") === 0; });
   return m.length === 1 ? m[0] : "";
 }
 function findGroupKey(raw, cid){
-  var s = String(raw||"").trim();
-  if(!s) return "";
+  var s = String(raw||"").trim(); if(!s) return "";
   if(DB.groups[s]) return s;
-  var num = groupNum(s);
-  if(!num) return "";
+  var num = groupNum(s); if(!num) return "";
   var cands = Object.keys(DB.groups).filter(function(k){ return groupNum(k) === num; });
   if(cands.length === 1) return cands[0];
-  if(cid){
-    var byC = cands.filter(function(k){ return DB.groups[k].campus === cid; });
-    if(byC.length === 1) return byC[0];
-  }
+  if(cid){ var byC = cands.filter(function(k){ return DB.groups[k].campus === cid; }); if(byC.length === 1) return byC[0]; }
   return "";
 }
-function findSubjKey(raw){
-  var k = normSubjKey(raw);
-  return (k && DB.subjects[k]) ? k : "";
-}
+function findSubjKey(raw){ var k = normSubjKey(raw); return (k && DB.subjects[k]) ? k : ""; }
 function isMyGroupMatch(raw){
   if(!CFG.group) return false;
-  var s = String(raw||"").trim().toUpperCase();
-  if(!s) return false;
-  var myUp = CFG.group.toUpperCase();
-  var myNum = groupNum(CFG.group);
-  return s === myUp || s === myNum || groupNum(s) === myNum;
+  var s = String(raw||"").trim().toUpperCase(); if(!s) return false;
+  return s === CFG.group.toUpperCase() || s === groupNum(CFG.group) || groupNum(s) === groupNum(CFG.group);
 }
 function examFileHasGroup(ef, gname){
   if(!gname) return false;
@@ -571,376 +504,198 @@ function examFileHasGroup(ef, gname){
   }
   return String(ef.title||"").toUpperCase().indexOf(gUp) !== -1;
 }
-
 function ensureTeacher(tn){
-  tn = normTeacher(tn);
-  if(!tn) return null;
-  if(!DB.teachers[tn]){
-    DB.teachers[tn] = {
-      name:tn, fullName:DB.teacherFullNames[tn] || "",
-      entries:[], subjects:{}, histSubjects:{},
-      campuses:{}, rooms:{}, exams:[], consultations:[], isArchive:true
-    };
-  }
+  tn = normTeacher(tn); if(!tn) return null;
+  if(!DB.teachers[tn]) DB.teachers[tn] = {name:tn, fullName:DB.teacherFullNames[tn] || "", entries:[], subjects:{}, histSubjects:{}, campuses:{}, rooms:{}, exams:[], consultations:[], isArchive:true};
   return DB.teachers[tn];
 }
 function ensureSubject(sk, dispName){
   if(!sk) return null;
-  if(!DB.subjects[sk]){
-    DB.subjects[sk] = {key:sk, name:dispName || sk, entries:[], teachers:{}, histTeachers:{}, histGroups:{}, campuses:{}, exams:[], isArchive:true};
-  }
+  if(!DB.subjects[sk]) DB.subjects[sk] = {key:sk, name:dispName || sk, entries:[], teachers:{}, histTeachers:{}, histGroups:{}, campuses:{}, exams:[], isArchive:true};
   return DB.subjects[sk];
 }
 function ensureGroup(gn, cid){
   if(!gn) return null;
-  if(!DB.groups[gn]){
-    DB.groups[gn] = {name:gn, campus:cid || "uch1", entries:[], exams:[], examFiles:[], histMap:{}, isArchive:true};
-  }
+  if(!DB.groups[gn]) DB.groups[gn] = {name:gn, campus:cid || "uch1", entries:[], exams:[], examFiles:[], histMap:{}, isArchive:true};
   return DB.groups[gn];
 }
 
 function buildIndex(){
-  DB.weeksList = []; DB.entries = []; DB.entryBySlot = {};
-  DB.teachers = {}; DB.subjects = {}; DB.groups = {};
-  DB.exams = []; DB.examFiles = []; DB.replItems = [];
-  DB.consultations = []; DB.consultationFiles = [];
+  DB.weeksList = []; DB.entries = []; DB.entryBySlot = {}; DB.teachers = {}; DB.subjects = {}; DB.groups = {};
+  DB.exams = []; DB.examFiles = []; DB.replItems = []; DB.consultations = []; DB.consultationFiles = [];
   DB.teacherFullNames = {}; DB.alerts = []; DB.slugByGroup = {};
+  if(PAYLOAD.index && PAYLOAD.index.groups) PAYLOAD.index.groups.forEach(function(g){ DB.slugByGroup[g.name] = g.slug; });
+  var all = PAYLOAD.all; if(!all) return;
+  DB.alerts = all.alerts || []; DB.exams = all.exams || []; DB.examFiles = all.exam_files || [];
+  DB.consultationFiles = all.consultation_files || []; DB.teacherFullNames = all.teacher_full_names || {};
 
-  if(PAYLOAD.index && PAYLOAD.index.groups){
-    PAYLOAD.index.groups.forEach(function(g){ DB.slugByGroup[g.name] = g.slug; });
-  }
-  var all = PAYLOAD.all;
-  if(!all) return;
+  var replMap = {}; (all.replacements || []).forEach(function(r){ replMap[r.date + "|" + r.group + "|" + r.pair] = r; });
+  var rcList = all.room_changes || [], weeksSet = {};
 
-  DB.alerts = all.alerts || [];
-  DB.exams = all.exams || [];
-  DB.examFiles = all.exam_files || [];
-  DB.consultationFiles = all.consultation_files || [];
-  DB.teacherFullNames = all.teacher_full_names || {};
-
-  var replMap = {};
-  (all.replacements || []).forEach(function(r){ replMap[r.date + "|" + r.group + "|" + r.pair] = r; });
-  var rcList = all.room_changes || [];
-
-  var weeksSet = {};
   (all.weeks || []).forEach(function(wk){
     weeksSet[wk.start] = true;
-    var mon = parseIso(wk.start);
-    var cid = wk.campus || "uch1";
-    var gmap = wk.groups || {};
+    var mon = parseIso(wk.start), cid = wk.campus || "uch1", gmap = wk.groups || {};
     Object.keys(gmap).forEach(function(gname){
-      var gr = ensureGroup(gname, cid);
-      gr.campus = cid;
-      gr.isArchive = false;
+      var gr = ensureGroup(gname, cid); gr.campus = cid; gr.isArchive = false;
       var gNum = groupNum(gname);
       (gmap[gname] || []).forEach(function(l){
-        var pt = PAIR_TIMES[(l.p||1)-1];
-        if(!pt) return;
-        var dayDate = addDays(mon, l.d);
-        var dIso = toIso(dayDate);
-        var subj = l.s || "";
-        var teachers = (l.t || []).map(normTeacher).filter(Boolean);
-        var rooms = (l.r || []).slice();
+        var pt = PAIR_TIMES[(l.p||1)-1]; if(!pt) return;
+        var dayDate = addDays(mon, l.d), dIso = toIso(dayDate);
+        var subj = l.s || "", teachers = (l.t || []).map(normTeacher).filter(Boolean), rooms = (l.r || []).slice();
         var changed = false, cancelled = false, was = "";
-
         var rep = replMap[dIso + "|" + gname + "|" + l.p];
         if(rep){
           changed = true;
-          if(rep.cancelled){ cancelled = true; }
-          else {
-            was = subj;
-            if(rep.now) subj = rep.now;
-            if(rep.now_teacher){ var nt = normTeacher(rep.now_teacher); teachers = nt ? [nt] : teachers; }
-            if(rep.room) rooms = [rep.room];
-          }
+          if(rep.cancelled) cancelled = true;
+          else { was = subj; if(rep.now) subj = rep.now; if(rep.now_teacher){ var nt = normTeacher(rep.now_teacher); teachers = nt ? [nt] : teachers; } if(rep.room) rooms = [rep.room]; }
         }
         for(var k=0;k<rcList.length;k++){
           var rc = rcList[k];
-          if(rc.date === dIso && rc.pair === l.p && (rc.group_raw === gname || groupNum(rc.group_raw) === gNum)){
-            rooms = [rc.room]; changed = true;
-          }
+          if(rc.date === dIso && rc.pair === l.p && (rc.group_raw === gname || groupNum(rc.group_raw) === gNum)){ rooms = [rc.room]; changed = true; }
         }
-
         var rMeta = resolveRoomMeta(rooms, cid);
         var entry = {
-          date:dIso, weekStart:wk.start, day:l.d, pair:l.p,
-          startStr:pt[0], endStr:pt[1],
+          date:dIso, weekStart:wk.start, day:l.d, pair:l.p, startStr:pt[0], endStr:pt[1],
           startMs:atTime(dayDate, pt[0]).getTime(), endMs:atTime(dayDate, pt[1]).getTime(),
-          campus:rMeta.mainCampus, realCampuses:rMeta.campuses, sourceCampus:cid,
-          group:gname, subject:subj, subjKey:normSubjKey(subj),
-          teachers:teachers, rooms:rooms, place:rMeta.place,
+          campus:rMeta.mainCampus, realCampuses:rMeta.campuses, sourceCampus:cid, group:gname,
+          subject:subj, subjKey:normSubjKey(subj), teachers:teachers, rooms:rooms, place:rMeta.place,
           changed:changed, cancelled:cancelled, was:was
         };
-        DB.entries.push(entry);
-        DB.entryBySlot[dIso + "|" + gname + "|" + l.p] = entry;
-        gr.entries.push(entry);
-
+        DB.entries.push(entry); DB.entryBySlot[dIso + "|" + gname + "|" + l.p] = entry; gr.entries.push(entry);
         if(!cancelled && entry.subjKey){
-          var sb = ensureSubject(entry.subjKey, subj);
-          sb.isArchive = false;
-          sb.entries.push(entry);
+          var sb = ensureSubject(entry.subjKey, subj); sb.isArchive = false; sb.entries.push(entry);
           rMeta.campuses.forEach(function(rcid){ sb.campuses[rcid] = true; });
           teachers.forEach(function(tn){ sb.teachers[tn] = (sb.teachers[tn]||0) + 1; });
         }
         teachers.forEach(function(tn){
-          var tc = ensureTeacher(tn);
-          tc.isArchive = false;
-          tc.entries.push(entry);
+          var tc = ensureTeacher(tn); tc.isArchive = false; tc.entries.push(entry);
           rMeta.campuses.forEach(function(rcid){ tc.campuses[rcid] = true; });
-          if(!cancelled){
-            if(entry.subjKey) tc.subjects[entry.subjKey] = subj;
-            rooms.forEach(function(rm){ tc.rooms[rm] = (tc.rooms[rm]||0) + 1; });
-          }
+          if(!cancelled){ if(entry.subjKey) tc.subjects[entry.subjKey] = subj; rooms.forEach(function(rm){ tc.rooms[rm] = (tc.rooms[rm]||0) + 1; }); }
         });
       });
     });
   });
 
-  // Вечный архив history
   var hist = all.history || {};
   Object.keys(hist).forEach(function(gname){
-    var smap = hist[gname] || {};
-    var firstKey = Object.keys(smap)[0];
-    var gr = ensureGroup(gname, firstKey ? smap[firstKey].c : "uch1");
-    gr.histMap = smap;
+    var smap = hist[gname] || {}, fk = Object.keys(smap)[0];
+    var gr = ensureGroup(gname, fk ? smap[fk].c : "uch1"); gr.histMap = smap;
     Object.keys(smap).forEach(function(sk){
-      var item = smap[sk];
-      if(!item) return;
+      var item = smap[sk]; if(!item) return;
       var sb = ensureSubject(sk, item.n || sk);
       if(item.c) sb.campuses[item.c] = true;
-      if(!sb.lastHistDate || (item.l || "") > sb.lastHistDate) sb.lastHistDate = item.l || "";
+      if(!sb.lastHistDate || (item.l||"") > sb.lastHistDate) sb.lastHistDate = item.l || "";
       sb.histGroups[gname] = item.l || "";
       var tMap = item.t || {};
       Object.keys(tMap).forEach(function(tn){
-        var nt = normTeacher(tn);
-        if(!nt) return;
+        var nt = normTeacher(tn); if(!nt) return;
         var dt = tMap[tn] || item.l || "";
         if(!sb.histTeachers[nt] || dt > sb.histTeachers[nt]) sb.histTeachers[nt] = dt;
-        var tc = ensureTeacher(nt);
-        if(item.c) tc.campuses[item.c] = true;
-        if(!tc.histSubjects[sk]) tc.histSubjects[sk] = {name: item.n || sk, lastDate: dt, groups: {}};
+        var tc = ensureTeacher(nt); if(item.c) tc.campuses[item.c] = true;
+        if(!tc.histSubjects[sk]) tc.histSubjects[sk] = {name:item.n || sk, lastDate:dt, groups:{}};
         else if(dt > tc.histSubjects[sk].lastDate) tc.histSubjects[sk].lastDate = dt;
         tc.histSubjects[sk].groups[gname] = dt;
       });
     });
   });
 
-  // Замены и смены кабинетов
-  var items = [];
   (all.replacements || []).forEach(function(r){
-    var cid = r.campus || "uch1";
-    var gResolved = findGroupKey(r.group, cid) || r.group || "";
-    var roomStr = String(r.room || "").trim();
-    var rMeta = resolveRoomMeta(roomStr ? [roomStr] : [], cid);
-    items.push({
-      kind:"repl", date:r.date, campus:rMeta.mainCampus, realCampuses:rMeta.campuses,
-      pair:r.pair || 0, group:gResolved, groupRaw:r.group || "",
-      cancelled:!!r.cancelled, was:r.was || "", wasTeacher:normTeacher(r.was_teacher || ""),
-      now:r.now || "", nowTeacher:normTeacher(r.now_teacher || ""),
-      room:roomStr, place:rMeta.place
-    });
+    var cid = r.campus || "uch1", gRes = findGroupKey(r.group, cid) || r.group || "", rm = String(r.room||"").trim();
+    var rMeta = resolveRoomMeta(rm ? [rm] : [], cid);
+    DB.replItems.push({kind:"repl", date:r.date, campus:rMeta.mainCampus, realCampuses:rMeta.campuses, pair:r.pair||0, group:gRes, groupRaw:r.group||"", cancelled:!!r.cancelled, was:r.was||"", wasTeacher:normTeacher(r.was_teacher||""), now:r.now||"", nowTeacher:normTeacher(r.now_teacher||""), room:rm, place:rMeta.place});
   });
   (all.room_changes || []).forEach(function(rc){
-    var cid = rc.campus || "uch1";
-    var gResolved = findGroupKey(rc.group_raw, cid);
-    var gDisp = gResolved || rc.group_raw || "";
-    var slotEntry = gResolved ? DB.entryBySlot[rc.date + "|" + gResolved + "|" + rc.pair] : null;
-    var roomStr = String(rc.room || "").trim();
-    var rMeta = resolveRoomMeta(roomStr ? [roomStr] : [], cid);
-    items.push({
-      kind:"room", date:rc.date, campus:rMeta.mainCampus, realCampuses:rMeta.campuses,
-      pair:rc.pair || 0, group:gResolved || "", groupRaw:gDisp,
-      cancelled:false, was:"", wasTeacher:"",
-      now:slotEntry ? slotEntry.subject : "", nowTeacher:normTeacher(rc.teacher || ""),
-      room:roomStr, place:rMeta.place
-    });
+    var cid = rc.campus || "uch1", gRes = findGroupKey(rc.group_raw, cid), gDisp = gRes || rc.group_raw || "";
+    var slot = gRes ? DB.entryBySlot[rc.date + "|" + gRes + "|" + rc.pair] : null, rm = String(rc.room||"").trim();
+    var rMeta = resolveRoomMeta(rm ? [rm] : [], cid);
+    DB.replItems.push({kind:"room", date:rc.date, campus:rMeta.mainCampus, realCampuses:rMeta.campuses, pair:rc.pair||0, group:gRes||"", groupRaw:gDisp, cancelled:false, was:"", wasTeacher:"", now:slot ? slot.subject : "", nowTeacher:normTeacher(rc.teacher||""), room:rm, place:rMeta.place});
   });
-  DB.replItems = items;
 
-  // Консультации
   (all.consultations || []).forEach(function(c){
-    var tKey = findTeacherKey(c.teacher) || normTeacher(c.teacher);
-    var cid = c.campus || "uch1";
-    var rm = String(c.room || "").trim();
-    var rMeta = ((cid === "uch1" || cid === "uch3") && /^\d+/.test(rm))
-      ? resolveRoomMeta([rm], cid)
-      : {place: campusInfo(cid).short, campuses: [cid], mainCampus: cid};
-    var obj = {
-      date: c.date,
-      time: c.time || "",
-      teacher: tKey,
-      teacherFull: c.teacher_full || DB.teacherFullNames[tKey] || "",
-      campus: rMeta.mainCampus,
-      realCampuses: rMeta.campuses,
-      place: rMeta.place,
-      placeRaw: c.place || "",
-      groups: c.groups || "Все",
-      groupNums: (c.group_nums || []).map(function(x){ return String(x).toUpperCase(); }),
-      forAll: !!c.for_all,
-      room: rm
-    };
+    var tKey = findTeacherKey(c.teacher) || normTeacher(c.teacher), cid = c.campus || "uch1", rm = String(c.room||"").trim();
+    var rMeta = ((cid === "uch1" || cid === "uch3") && /^\d+/.test(rm)) ? resolveRoomMeta([rm], cid) : {place:campusInfo(cid).short, campuses:[cid], mainCampus:cid};
+    var obj = {date:c.date, time:c.time||"", teacher:tKey, teacherFull:c.teacher_full || DB.teacherFullNames[tKey] || "", campus:rMeta.mainCampus, realCampuses:rMeta.campuses, place:rMeta.place, placeRaw:c.place||"", groups:c.groups||"Все", groupNums:(c.group_nums||[]).map(function(x){ return String(x).toUpperCase(); }), forAll:!!c.for_all, room:rm};
     DB.consultations.push(obj);
-    if(tKey){
-      var tc = ensureTeacher(tKey);
-      if(obj.teacherFull && !tc.fullName) tc.fullName = obj.teacherFull;
-      tc.consultations.push(obj);
-      rMeta.campuses.forEach(function(rcid){ tc.campuses[rcid] = true; });
-    }
+    if(tKey){ var tc = ensureTeacher(tKey); if(obj.teacherFull && !tc.fullName) tc.fullName = obj.teacherFull; tc.consultations.push(obj); rMeta.campuses.forEach(function(rcid){ tc.campuses[rcid] = true; }); }
   });
 
-  // Экзамены и PDF
   DB.exams.forEach(function(ex){
     var exCid = ex.campus || "uch1";
-    if((exCid === "uch1" || exCid === "uch3") && ex.rooms && /\d/.test(ex.rooms)){
-      var em = resolveRoomMeta([ex.rooms], exCid);
-      ex._realPlace = em.place; ex._realCampuses = em.campuses;
-    } else {
-      ex._realPlace = ex.place || campusInfo(exCid).short; ex._realCampuses = [exCid];
-    }
+    if((exCid === "uch1" || exCid === "uch3") && ex.rooms && /\d/.test(ex.rooms)){ var em = resolveRoomMeta([ex.rooms], exCid); ex._realPlace = em.place; ex._realCampuses = em.campuses; }
+    else { ex._realPlace = ex.place || campusInfo(exCid).short; ex._realCampuses = [exCid]; }
     var g = ex.group || "";
     if(g && DB.groups[g]) DB.groups[g].exams.push(ex);
-    else if(g){
-      var gUp = groupNum(g);
-      Object.keys(DB.groups).forEach(function(gn){ if(groupNum(gn) === gUp) DB.groups[gn].exams.push(ex); });
-    }
-    (ex.teachers || []).forEach(function(tn){
-      var tc = ensureTeacher(tn);
-      if(!tc) return;
-      tc.exams.push(ex);
-      ex._realCampuses.forEach(function(rcid){ tc.campuses[rcid] = true; });
-    });
+    else if(g){ var gUp = groupNum(g); Object.keys(DB.groups).forEach(function(gn){ if(groupNum(gn) === gUp) DB.groups[gn].exams.push(ex); }); }
+    (ex.teachers || []).forEach(function(tn){ var tc = ensureTeacher(tn); if(tc){ tc.exams.push(ex); ex._realCampuses.forEach(function(rcid){ tc.campuses[rcid] = true; }); } });
     var exLow = normSubjKey(ex.title || "");
-    Object.keys(DB.subjects).forEach(function(sk){
-      if(exLow && (exLow.indexOf(sk) !== -1 || sk.indexOf(exLow) !== -1)) DB.subjects[sk].exams.push(ex);
-    });
+    Object.keys(DB.subjects).forEach(function(sk){ if(exLow && (exLow.indexOf(sk) !== -1 || sk.indexOf(exLow) !== -1)) DB.subjects[sk].exams.push(ex); });
   });
-
-  DB.examFiles.forEach(function(ef){
-    Object.keys(DB.groups).forEach(function(gn){
-      if(examFileHasGroup(ef, gn)) DB.groups[gn].examFiles.push(ef);
-    });
-  });
+  DB.examFiles.forEach(function(ef){ Object.keys(DB.groups).forEach(function(gn){ if(examFileHasGroup(ef, gn)) DB.groups[gn].examFiles.push(ef); }); });
 
   DB.weeksList = Object.keys(weeksSet).sort();
-  Object.keys(DB.teachers).forEach(function(k){
-    DB.teachers[k].entries.sort(function(a,b){ return a.startMs - b.startMs; });
-  });
-  Object.keys(DB.groups).forEach(function(k){
-    DB.groups[k].entries.sort(function(a,b){ return a.startMs - b.startMs; });
-  });
+  Object.keys(DB.teachers).forEach(function(k){ DB.teachers[k].entries.sort(function(a,b){ return a.startMs - b.startMs; }); });
+  Object.keys(DB.groups).forEach(function(k){ DB.groups[k].entries.sort(function(a,b){ return a.startMs - b.startMs; }); });
 }
 
 function computeMyHighlights(){
-  MY = { group: CFG.group, campus: CFG.campus || "uch1", replCount: 0, activeSubj: {}, histSubj: {}, activeTeachers: {}, histTeachers: {} };
+  MY = { group:CFG.group, campus:CFG.campus || "uch1", replCount:0, activeSubj:{}, histSubj:{}, activeTeachers:{}, histTeachers:{} };
   if(!CFG.group) return;
-
   var gr = DB.groups[CFG.group];
   if(gr){
-    MY.campus = gr.campus || MY.campus;
-    CFG.campus = MY.campus;
+    MY.campus = gr.campus || MY.campus; CFG.campus = MY.campus;
     if(DB.slugByGroup[CFG.group]) CFG.slug = DB.slugByGroup[CFG.group];
-
     gr.entries.forEach(function(e){
       if(e.cancelled) return;
-      if(e.subjKey){
-        if(!MY.activeSubj[e.subjKey]) MY.activeSubj[e.subjKey] = {name:e.subject, teachers:{}};
-        e.teachers.forEach(function(tn){ MY.activeSubj[e.subjKey].teachers[tn] = true; });
-      }
-      e.teachers.forEach(function(tn){
-        if(!MY.activeTeachers[tn]) MY.activeTeachers[tn] = {subjects:{}};
-        if(e.subjKey) MY.activeTeachers[tn].subjects[e.subjKey] = e.subject;
-      });
+      if(e.subjKey){ if(!MY.activeSubj[e.subjKey]) MY.activeSubj[e.subjKey] = {name:e.subject, teachers:{}}; e.teachers.forEach(function(tn){ MY.activeSubj[e.subjKey].teachers[tn] = true; }); }
+      e.teachers.forEach(function(tn){ if(!MY.activeTeachers[tn]) MY.activeTeachers[tn] = {subjects:{}}; if(e.subjKey) MY.activeTeachers[tn].subjects[e.subjKey] = e.subject; });
     });
-
-    var hmap = gr.histMap || {};
-    Object.keys(hmap).forEach(function(sk){
-      var item = hmap[sk];
-      if(!item) return;
-      MY.histSubj[sk] = item;
-      var tMap = item.t || {};
-      Object.keys(tMap).forEach(function(tn){
-        var nt = normTeacher(tn);
-        if(!nt) return;
-        var dt = tMap[tn] || item.l || "";
+    Object.keys(gr.histMap || {}).forEach(function(sk){
+      var item = gr.histMap[sk]; if(!item) return; MY.histSubj[sk] = item;
+      Object.keys(item.t || {}).forEach(function(tn){
+        var nt = normTeacher(tn); if(!nt) return; var dt = item.t[tn] || item.l || "";
         if(!MY.histTeachers[nt]) MY.histTeachers[nt] = {lastDate:dt, subjects:{}};
         if(dt >= MY.histTeachers[nt].lastDate) MY.histTeachers[nt].lastDate = dt;
-        MY.histTeachers[nt].subjects[sk] = {name: item.n || sk, lastDate: dt};
+        MY.histTeachers[nt].subjects[sk] = {name:item.n || sk, lastDate:dt};
       });
     });
   }
-
-  DB.replItems.forEach(function(it){
-    it.isMine = isMyGroupMatch(it.group) || isMyGroupMatch(it.groupRaw);
-  });
+  DB.replItems.forEach(function(it){ it.isMine = isMyGroupMatch(it.group) || isMyGroupMatch(it.groupRaw); });
   MY.replCount = DB.replItems.filter(function(x){ return x.date >= TODAY_ISO && x.isMine; }).length;
 }
 
 function isCurator(tn){ return !!(CFG.curator && normTeacher(tn) === CFG.curator); }
 function subjRelation(sk){ return MY.activeSubj[sk] ? "active" : (MY.histSubj[sk] ? "archive" : ""); }
 function teacherRelation(tn){ return MY.activeTeachers[tn] ? "active" : (MY.histTeachers[tn] ? "archive" : ""); }
-function teacherPriority(tn){
-  if(isCurator(tn)) return 3;
-  var r = teacherRelation(tn);
-  return r === "active" ? 2 : (r === "archive" ? 1 : 0);
-}
-function consultForMyGroup(c){
-  if(!CFG.group) return false;
-  var myNum = groupNum(CFG.group);
-  return c.groupNums.indexOf(myNum) !== -1;
-}
-function consultRelation(c){
-  if(isCurator(c.teacher)) return "curator";
-  var direct = consultForMyGroup(c);
-  var tRel = teacherRelation(c.teacher);
-  if(direct) return "active";
-  if(c.forAll && tRel === "active") return "active";
-  if(c.forAll && tRel === "archive") return "archive";
-  if(tRel === "active") return "active";
-  if(tRel === "archive") return "archive";
-  return "";
-}
+function teacherPriority(tn){ return isCurator(tn) ? 3 : (teacherRelation(tn) === "active" ? 2 : (teacherRelation(tn) === "archive" ? 1 : 0)); }
+function consultForMyGroup(c){ return !!(CFG.group && c.groupNums.indexOf(groupNum(CFG.group)) !== -1); }
+function consultRelation(c){ if(isCurator(c.teacher)) return "curator"; if(consultForMyGroup(c)) return "active"; return teacherRelation(c.teacher) || ""; }
+function teacherTagClass(tn){ return isCurator(tn) ? " cur" : (teacherRelation(tn) === "active" ? " mint" : (teacherRelation(tn) === "archive" ? " arch" : "")); }
 
 function teacherLiveInfo(tc){
   var active = (tc.entries || []).filter(function(e){ return !e.cancelled; });
-  var bySlot = [], seenSlot = {};
+  var bySlot = [], seen = {};
   active.forEach(function(e){
     var sk = e.date + "|" + e.pair;
-    if(seenSlot[sk]){
-      if(seenSlot[sk].groups.indexOf(e.group) === -1) seenSlot[sk].groups.push(e.group);
-    } else {
-      var obj = {
-        date:e.date, pair:e.pair, startStr:e.startStr, endStr:e.endStr,
-        startMs:e.startMs, endMs:e.endMs, subject:e.subject,
-        rooms:e.rooms, place:e.place, campus:e.campus, groups:[e.group]
-      };
-      seenSlot[sk] = obj;
-      bySlot.push(obj);
-    }
+    if(seen[sk]){ if(seen[sk].groups.indexOf(e.group) === -1) seen[sk].groups.push(e.group); }
+    else { seen[sk] = {date:e.date, pair:e.pair, startStr:e.startStr, endStr:e.endStr, startMs:e.startMs, endMs:e.endMs, subject:e.subject, rooms:e.rooms, place:e.place, campus:e.campus, groups:[e.group]}; bySlot.push(seen[sk]); }
   });
-  var nowMs = NOW.getTime();
-  var current = null, next = null;
-  for(var i=0;i<bySlot.length;i++){ if(bySlot[i].startMs <= nowMs && nowMs < bySlot[i].endMs){ current = bySlot[i]; break; } }
-  for(var j=0;j<bySlot.length;j++){ if(bySlot[j].startMs > nowMs){ next = bySlot[j]; break; } }
-  function windowsForDate(dIso){
-    var daySlots = bySlot.filter(function(x){ return x.date === dIso; }).sort(function(a,b){ return a.pair - b.pair; });
-    if(daySlots.length < 2) return {count:daySlots.length, wins:[], span:daySlots.length ? (daySlots[0].startStr + "–" + daySlots[daySlots.length-1].endStr) : ""};
+  var nowMs = NOW.getTime(), cur = null, nxt = null;
+  for(var i=0;i<bySlot.length;i++) if(bySlot[i].startMs <= nowMs && nowMs < bySlot[i].endMs){ cur = bySlot[i]; break; }
+  for(var j=0;j<bySlot.length;j++) if(bySlot[j].startMs > nowMs){ nxt = bySlot[j]; break; }
+  function winFor(dIso){
+    var ds = bySlot.filter(function(x){ return x.date === dIso; }).sort(function(a,b){ return a.pair - b.pair; });
+    if(ds.length < 2) return {count:ds.length, wins:[], span:ds.length ? (ds[0].startStr + "–" + ds[ds.length-1].endStr) : ""};
     var wins = [];
-    for(var k=0;k<daySlots.length-1;k++){
-      var a = daySlots[k], b = daySlots[k+1];
+    for(var k=0;k<ds.length-1;k++){
+      var a = ds[k], b = ds[k+1];
       if(b.pair - a.pair > 1){
-        var missing = [];
-        for(var p=a.pair+1;p<b.pair;p++) missing.push(p);
-        wins.push({
-          pairs: missing.join(", ") + " пара",
-          time: a.endStr + "–" + b.startStr,
-          before: (a.rooms.length ? "каб. " + a.rooms.join("/") + " " : "") + "(" + a.place + ")",
-          after: (b.rooms.length ? "каб. " + b.rooms.join("/") + " " : "") + "(" + b.place + ")"
-        });
+        var ms = []; for(var p=a.pair+1;p<b.pair;p++) ms.push(p);
+        wins.push({pairs:ms.join(", ") + " пара", time:a.endStr + "–" + b.startStr, before:(a.rooms.length ? "каб. " + a.rooms.join("/") + " " : "") + "(" + a.place + ")", after:(b.rooms.length ? "каб. " + b.rooms.join("/") + " " : "") + "(" + b.place + ")"});
       }
     }
-    return {count:daySlots.length, wins:wins, span:daySlots[0].startStr + "–" + daySlots[daySlots.length-1].endStr};
+    return {count:ds.length, wins:wins, span:ds[0].startStr + "–" + ds[ds.length-1].endStr};
   }
-  return {current:current, next:next, todayWin:windowsForDate(TODAY_ISO), tmrwWin:windowsForDate(TMRW_ISO)};
+  return {current:cur, next:nxt, todayWin:winFor(TODAY_ISO), tmrwWin:winFor(TMRW_ISO)};
 }
 
 function getCommuteMins(entry){
@@ -960,185 +715,115 @@ function getCommuteMins(entry){
 }
 
 function renderMyHero(){
-  var gr = DB.groups[CFG.group];
-  if(!gr) return "";
-  var nowMs = NOW.getTime();
-  var active = gr.entries.filter(function(e){ return !e.cancelled; });
+  var gr = DB.groups[CFG.group]; if(!gr) return "";
+  var nowMs = NOW.getTime(), active = gr.entries.filter(function(e){ return !e.cancelled; });
   var cur = null, nxt = null;
-  for(var i=0;i<active.length;i++){ if(active[i].startMs <= nowMs && nowMs < active[i].endMs){ cur = active[i]; break; } }
-  for(var j=0;j<active.length;j++){ if(active[j].startMs > nowMs){ nxt = active[j]; break; } }
-  var wNow = weatherSummary(PAYLOAD.weather, 0);
-  var wTmrw = weatherSummary(PAYLOAD.weather, 1);
+  for(var i=0;i<active.length;i++) if(active[i].startMs <= nowMs && nowMs < active[i].endMs){ cur = active[i]; break; }
+  for(var j=0;j<active.length;j++) if(active[j].startMs > nowMs){ nxt = active[j]; break; }
+  var wNow = weatherSummary(PAYLOAD.weather, 0), wTmrw = weatherSummary(PAYLOAD.weather, 1), h = "";
 
-  var heroHtml = "";
   if(cur){
-    var p = pickRooms(cur.rooms, true);
-    var rm = p.rooms.length ? ("каб. " + p.rooms.join("/")) : "";
-    heroHtml = '<div class="hero"><div class="row"><span class="hero-label">● Сейчас · ' + cur.pair + ' пара · ост. ' + humanMins(cur.endMs - nowMs) + '</span>'
-      + (wNow ? '<span class="pill">' + esc(wNow) + '</span>' : '') + '</div>'
+    var p = pickRooms(cur.rooms, true), rm = p.rooms.length ? ("каб. " + p.rooms.join("/")) : "";
+    h = '<div class="hero"><div class="row"><span class="hero-label">● Сейчас · ' + cur.pair + ' пара · ост. ' + humanMins(cur.endMs - nowMs) + '</span>' + (wNow ? '<span class="pill">' + esc(wNow) + '</span>' : '') + '</div>'
       + '<div class="hero-main">' + esc(cur.subject) + '</div>'
       + '<div class="hero-sub">' + cur.startStr + '–' + cur.endStr + (rm ? ' · ' + esc(rm) : '') + (cur.place ? ' · ' + esc(cur.place) : '')
       + (nxt && nxt.date === cur.date ? ('<br>Дальше: ' + nxt.pair + ' п. ' + esc(nxt.subject) + ' (' + nxt.startStr + ')') : '') + '</div></div>';
   } else if(nxt){
     var dayList = active.filter(function(x){ return x.date === nxt.date; });
     var isFirst = dayList.length && dayList[0].startMs === nxt.startMs;
-    var pN = pickRooms(nxt.rooms, true);
-    var rmN = pN.rooms.length ? ("каб. " + pN.rooms.join("/")) : "";
-    var leaveLine = "";
-    var wStr = nxt.date === TODAY_ISO ? wNow : (nxt.date === TMRW_ISO ? wTmrw : wNow);
+    var pN = pickRooms(nxt.rooms, true), rmN = pN.rooms.length ? ("каб. " + pN.rooms.join("/")) : "";
+    var leaveLine = "", wStr = nxt.date === TODAY_ISO ? wNow : (nxt.date === TMRW_ISO ? wTmrw : wNow);
     if(isFirst && (nxt.date === TODAY_ISO || nxt.date === TMRW_ISO)){
-      var mins = getCommuteMins(nxt);
-      var leaveAt = new Date(nxt.startMs - mins * 60000);
-      leaveLine = nxt.date === TODAY_ISO
-        ? (NOW >= leaveAt ? "🏃 Пора выходить! (в " + fmtHM(leaveAt) + ")" : "🚶 Выходи в " + fmtHM(leaveAt))
-        : ("🚶 Завтра выход в " + fmtHM(leaveAt));
+      var lvAt = new Date(nxt.startMs - getCommuteMins(nxt) * 60000);
+      leaveLine = nxt.date === TODAY_ISO ? (NOW >= lvAt ? "🏃 Пора выходить! (в " + fmtHM(lvAt) + ")" : "🚶 Выходи в " + fmtHM(lvAt)) : ("🚶 Завтра выход в " + fmtHM(lvAt));
     }
     var dLbl = nxt.date === TODAY_ISO ? "Сегодня" : (nxt.date === TMRW_ISO ? "Завтра" : fmtDM(parseIso(nxt.date)));
-    heroHtml = '<div class="hero"><div class="row"><span class="hero-label">' + (leaveLine ? esc(leaveLine) : ('Ближайшая · ' + dLbl)) + '</span>'
-      + (wStr ? '<span class="pill">' + esc(wStr) + '</span>' : '') + '</div>'
+    h = '<div class="hero"><div class="row"><span class="hero-label">' + (leaveLine ? esc(leaveLine) : ('Ближайшая · ' + dLbl)) + '</span>' + (wStr ? '<span class="pill">' + esc(wStr) + '</span>' : '') + '</div>'
       + '<div class="hero-main">' + nxt.pair + ' п. · ' + esc(nxt.subject) + '</div>'
       + '<div class="hero-sub">' + dLbl + ', ' + nxt.startStr + '–' + nxt.endStr + (rmN ? ' · ' + esc(rmN) : '') + (nxt.place ? ' · ' + esc(nxt.place) : '') + '</div></div>';
   } else if(wNow){
-    heroHtml = '<div class="hero"><div class="row"><span class="hero-label">Ближайших пар нет 🎉</span><span class="pill">' + esc(wNow) + '</span></div></div>';
+    h = '<div class="hero"><div class="row"><span class="hero-label">Ближайших пар нет 🎉</span><span class="pill">' + esc(wNow) + '</span></div></div>';
   }
 
   if(CFG.curator && DB.teachers[CFG.curator]){
-    var ctc = DB.teachers[CFG.curator];
-    var ci = teacherLiveInfo(ctc);
-    var stBadge = '<span class="pill">расписание ↗</span>';
-    if(ci.current){
-      stBadge = '<span class="pill mint"><span class="dot-live"></span>каб. ' + esc(ci.current.rooms.join("/") || "?") + ' · ' + esc(ci.current.place) + '</span>';
-    } else if(ci.next && ci.next.date === TODAY_ISO){
-      stBadge = '<span class="pill gold"><span class="dot-soon"></span>в ' + ci.next.startStr + ' · каб. ' + esc(ci.next.rooms.join("/") || "?") + '</span>';
-    } else if(ci.next){
-      var nd = ci.next.date === TMRW_ISO ? "завтра" : fmtDM(parseIso(ci.next.date));
-      stBadge = '<span class="pill">след. ' + nd + ' ' + ci.next.startStr + '</span>';
-    }
-    heroHtml += '<div class="curator-strip" data-open-teacher="' + esc(ctc.name) + '">'
-      + '<div style="font-size:13px;font-weight:700;color:var(--cur);">⭐ Куратор · ' + esc(ctc.name) + '</div>'
-      + stBadge + '</div>';
+    var ctc = DB.teachers[CFG.curator], ci = teacherLiveInfo(ctc), sb = '<span class="pill">расписание ↗</span>';
+    if(ci.current) sb = '<span class="pill mint"><span class="dot-live"></span>каб. ' + esc(ci.current.rooms.join("/") || "?") + ' · ' + esc(ci.current.place) + '</span>';
+    else if(ci.next && ci.next.date === TODAY_ISO) sb = '<span class="pill gold"><span class="dot-soon"></span>в ' + ci.next.startStr + ' · каб. ' + esc(ci.next.rooms.join("/") || "?") + '</span>';
+    else if(ci.next) sb = '<span class="pill">след. ' + (ci.next.date === TMRW_ISO ? "завтра" : fmtDM(parseIso(ci.next.date))) + ' ' + ci.next.startStr + '</span>';
+    h += '<div class="curator-strip" data-open-teacher="' + esc(ctc.name) + '"><div style="font-size:13px;font-weight:700;color:var(--cur);">⭐ Куратор · ' + esc(ctc.name) + '</div>' + sb + '</div>';
   }
-  return heroHtml;
+  return h;
 }
 
-// ─── Состояние UI ───
 var STATE = {
-  tab: "my", query: "", campus: "all", weekIdx: 0,
-  detail: null, history: [],
-  onlyMyRepl: false, onlyMyExams: false, onlyMyConsult: false,
-  onlyMyTeachers: false, onlyMySubjects: false,
-  dismissedAlerts: {},
-  showSettings: false, modalCampus: "all", modalGroupQuery: "", modalCurQuery: "", modalDraft: null
+  tab:"my", query:"", campus:"all", weekIdx:0, detail:null, history:[],
+  onlyMyRepl:false, onlyMyExams:false, onlyMyConsult:false, onlyMyTeachers:false, onlyMySubjects:false,
+  dismissedAlerts:{}, showSettings:false, modalCampus:"all", modalGroupQuery:"", modalCurQuery:"", modalDraft:null
 };
 
-function openDetail(type, id){
-  if(STATE.detail) STATE.history.push(STATE.detail);
-  STATE.detail = {type:type, id:id};
-  window.scrollTo(0, 0);
-  render();
-}
-function goBack(){
-  STATE.detail = STATE.history.length ? STATE.history.pop() : null;
-  window.scrollTo(0, 0);
-  render();
-}
+function openDetail(type, id){ if(STATE.detail) STATE.history.push(STATE.detail); STATE.detail = {type:type, id:id}; window.scrollTo(0, 0); render(); }
+function goBack(){ STATE.detail = STATE.history.length ? STATE.history.pop() : null; window.scrollTo(0, 0); render(); }
 
 function renderTabs(){
-  var list = [
-    ["my","Моё"],
-    ["repl","Замены"],
-    ["consult","Консультации"],
-    ["teachers","Преподы"],
-    ["subjects","Предметы"],
-    ["groups","Группы"],
-    ["exams","Экзамены"]
-  ];
+  var list = [["my","Моё"],["repl","Замены"],["consult","Консультации"],["teachers","Преподы"],["subjects","Предметы"],["groups","Группы"],["exams","Экзамены"]];
   document.getElementById("tabsBar").innerHTML = list.map(function(it){
-    var id = it[0], lbl = it[1];
-    var badge = (id === "repl" && MY.replCount > 0) ? '<span class="tab-badge">' + MY.replCount + '</span>' : '';
-    return '<button class="tab' + (STATE.tab === id && !STATE.detail ? ' active' : '') + '" data-tab="' + id + '">' + lbl + badge + '</button>';
+    var b = (it[0] === "repl" && MY.replCount > 0) ? '<span class="tab-badge">' + MY.replCount + '</span>' : '';
+    return '<button class="tab' + (STATE.tab === it[0] && !STATE.detail ? ' active' : '') + '" data-tab="' + it[0] + '">' + it[1] + b + '</button>';
   }).join("");
   document.querySelectorAll("#tabsBar .tab").forEach(function(btn){
-    btn.onclick = function(){
-      STATE.tab = this.getAttribute("data-tab");
-      STATE.detail = null; STATE.history = [];
-      render();
-    };
+    btn.onclick = function(){ STATE.tab = this.getAttribute("data-tab"); STATE.detail = null; STATE.history = []; render(); };
   });
 }
-
 function renderCampusChips(){
-  var items = [["all","Все"],["uch1","Уч. 1/5"],["uch3","Уч. 3"],["kamen","Камень"],["baskov","Басков"]];
-  return '<div class="chips">' + items.map(function(it){
+  return '<div class="chips">' + [["all","Все"],["uch1","Уч. 1/5"],["uch3","Уч. 3"],["kamen","Камень"],["baskov","Басков"]].map(function(it){
     return '<button class="chip' + (STATE.campus === it[0] ? ' active' : '') + '" data-campus="' + it[0] + '">' + it[1] + '</button>';
   }).join("") + '</div>';
 }
-
 function renderWeekChips(){
   if(DB.weeksList.length <= 1) return "";
   return '<div class="chips">' + DB.weeksList.map(function(ws, i){
     var mon = parseIso(ws), sat = addDays(mon, 5);
-    var lbl = (i === 0 ? "Текущая" : (i === 1 ? "След." : "Нед. " + (i+1))) + " · " + fmtDM(mon) + "–" + fmtDM(sat);
-    return '<button class="chip' + (STATE.weekIdx === i ? ' active' : '') + '" data-wk="' + i + '">' + lbl + '</button>';
+    return '<button class="chip' + (STATE.weekIdx === i ? ' active' : '') + '" data-wk="' + i + '">' + (i === 0 ? "Текущая" : (i === 1 ? "След." : "Нед. " + (i+1))) + " · " + fmtDM(mon) + "–" + fmtDM(sat) + '</button>';
   }).join("") + '</div>';
 }
-
 function renderLegend(){
   if(!CFG.group && !CFG.curator) return "";
   return '<div class="legend">'
     + (CFG.curator ? '<span><span class="lg-dot" style="background:var(--cur);"></span>куратор</span>' : '')
-    + (CFG.group ? '<span><span class="lg-dot" style="background:var(--mint);"></span>у ' + esc(CFG.group) + ' сейчас</span>' : '')
-    + (CFG.group ? '<span><span class="lg-dot" style="background:var(--arch);"></span>было (архив)</span>' : '')
+    + (CFG.group ? '<span><span class="lg-dot" style="background:var(--mint);"></span>у ' + esc(CFG.group) + ' сейчас</span><span><span class="lg-dot" style="background:var(--arch);"></span>было (архив)</span>' : '')
     + '</div>';
-}
-
-function teacherTagClass(tn){
-  if(isCurator(tn)) return " cur";
-  var r = teacherRelation(tn);
-  return r === "active" ? " mint" : (r === "archive" ? " arch" : "");
 }
 
 function renderLessonCard(e, opts){
   opts = opts || {};
-  var nowMs = NOW.getTime();
-  var isCur = !e.cancelled && e.startMs <= nowMs && nowMs < e.endMs;
+  var nowMs = NOW.getTime(), isCur = !e.cancelled && e.startMs <= nowMs && nowMs < e.endMs;
   var isMine = CFG.group && e.group === CFG.group;
   var p = pickRooms(e.rooms, isMine && !opts.showGroup);
-  var rMeta = p.picked ? resolveRoomMeta(p.rooms, e.sourceCampus) : {place: e.place};
-
+  var rMeta = p.picked ? resolveRoomMeta(p.rooms, e.sourceCampus) : {place:e.place};
   var cls = "lesson" + (isCur ? " cur" : "") + (opts.showGroup && isMine ? " mine-active" : "") + (e.cancelled ? " cancelled" : "");
-  var h = '<div class="' + cls + '"><div class="lesson-top"><div><span class="l-num">' + e.pair + '</span>';
-  if(e.changed) h += '⚠️ ';
-  h += '<span class="link-subj" data-subj="' + esc(e.subjKey) + '" style="font-weight:700;cursor:pointer;">' + esc(e.subject) + '</span>';
-  if(e.cancelled) h += ' <span class="pill coral">ОТМЕНА</span>';
-  h += '</div><div class="l-time">' + e.startStr + '–' + e.endStr + '</div></div><div class="l-meta">';
+  var h = '<div class="' + cls + '"><div class="lesson-top"><div><span class="l-num">' + e.pair + '</span>' + (e.changed ? '⚠️ ' : '')
+    + '<span class="link-subj" data-subj="' + esc(e.subjKey) + '" style="font-weight:700;cursor:pointer;">' + esc(e.subject) + '</span>'
+    + (e.cancelled ? ' <span class="pill coral">ОТМЕНА</span>' : '') + '</div><div class="l-time">' + e.startStr + '–' + e.endStr + '</div></div><div class="l-meta">';
   if(p.rooms.length) h += '<span class="pill gold">каб. ' + esc(p.rooms.join("/")) + '</span>';
   if(p.picked) h += '<span class="pill blue">' + p.picked + ' подгр.</span>';
   if(rMeta.place) h += '<span class="pill">' + esc(rMeta.place) + '</span>';
   if(opts.showGroup) h += '<span class="link-tag' + (isMine ? ' mint' : '') + '" data-group="' + esc(e.group) + '">👥 ' + esc(e.group) + (isMine ? ' ★' : '') + '</span>';
-  if(opts.showTeachers && e.teachers && e.teachers.length){
-    e.teachers.forEach(function(tn){
-      h += '<span class="link-tag' + teacherTagClass(tn) + '" data-teacher="' + esc(tn) + '">' + (isCurator(tn) ? '⭐ ' : '👤 ') + esc(tn) + '</span>';
-    });
-  }
+  if(opts.showTeachers && e.teachers) e.teachers.forEach(function(tn){ h += '<span class="link-tag' + teacherTagClass(tn) + '" data-teacher="' + esc(tn) + '">' + (isCurator(tn) ? '⭐ ' : '👤 ') + esc(tn) + '</span>'; });
   if(e.was) h += '<span class="muted">было: ' + esc(e.was) + '</span>';
-  h += '</div></div>';
-  return h;
+  return h + '</div></div>';
 }
 
 function renderScheduleByDays(entries, opts){
   var wkStart = DB.weeksList[STATE.weekIdx] || DB.weeksList[0];
   if(!wkStart) return '<div class="empty">Нет расписания на эту неделю</div>';
-  var mon = parseIso(wkStart);
-  var wkEntries = entries.filter(function(e){ return e.weekStart === wkStart; });
-  if(!wkEntries.length) return '<div class="empty">На неделе с ' + fmtDM(mon) + ' пар нет</div>';
+  var mon = parseIso(wkStart), wkE = entries.filter(function(e){ return e.weekStart === wkStart; });
+  if(!wkE.length) return '<div class="empty">На неделе с ' + fmtDM(mon) + ' пар нет</div>';
   var h = "";
   for(var d=0;d<6;d++){
     var dDate = addDays(mon, d), dIso = toIso(dDate);
-    var list = wkEntries.filter(function(e){ return e.date === dIso; }).sort(function(a,b){ return a.pair - b.pair; });
+    var list = wkE.filter(function(e){ return e.date === dIso; }).sort(function(a,b){ return a.pair - b.pair; });
     if(!list.length && opts && opts.hideEmptyDays) continue;
-    var isToday = dIso === TODAY_ISO;
-    h += '<div class="day-head' + (isToday ? ' today' : '') + '"><span>' + DAY_FULL[d] + ' · ' + fmtDM(dDate) + (isToday ? ' (сегодня)' : '') + '</span><span>' + (list.length ? list.length + ' п.' : 'выходной') + '</span></div>';
+    h += '<div class="day-head' + (dIso === TODAY_ISO ? ' today' : '') + '"><span>' + DAY_FULL[d] + ' · ' + fmtDM(dDate) + (dIso === TODAY_ISO ? ' (сегодня)' : '') + '</span><span>' + (list.length ? list.length + ' п.' : 'выходной') + '</span></div>';
     if(!list.length) h += '<div class="muted" style="padding:2px 4px 6px;">Пар нет</div>';
     else list.forEach(function(e){ h += renderLessonCard(e, opts); });
   }
@@ -1148,32 +833,24 @@ function renderScheduleByDays(entries, opts){
 function renderAlerts(){
   if(!DB.alerts || !DB.alerts.length) return "";
   return DB.alerts.filter(function(a){ return !STATE.dismissedAlerts[a.id]; }).map(function(a){
-    return '<div class="alert-box"><div style="flex:1;"><div style="font-weight:700;color:var(--gold);">🆕 Новый раздел на сайте</div>'
-      + '<div style="font-size:12.5px;margin-top:2px;">' + esc(a.text) + '</div></div>'
-      + '<button class="btn" data-dismiss="' + esc(a.id) + '" style="padding:4px 8px;">✕</button></div>';
+    return '<div class="alert-box"><div style="flex:1;"><div style="font-weight:700;color:var(--gold);">🆕 Новый раздел на сайте</div><div style="font-size:12.5px;margin-top:2px;">' + esc(a.text) + '</div></div><button class="btn" data-dismiss="' + esc(a.id) + '" style="padding:4px 8px;">✕</button></div>';
   }).join("");
 }
 
 function renderTeacherRow(tc){
-  var curFlag = isCurator(tc.name);
-  var rel = teacherRelation(tc.name);
+  var curFlag = isCurator(tc.name), rel = teacherRelation(tc.name), info = teacherLiveInfo(tc);
   var cls = "card clickable" + (curFlag ? " is-curator" : (rel === "active" ? " mine-active" : (rel === "archive" ? " mine-arch" : "")));
-  var info = teacherLiveInfo(tc);
   var cNames = Object.keys(tc.campuses).map(function(c){ return campusInfo(c).short; }).join(" · ");
-
   var ourNote = "";
   if(rel === "active"){
-    var aSubjs = Object.keys(MY.activeTeachers[tc.name].subjects).map(function(k){ return MY.activeTeachers[tc.name].subjects[k]; });
-    ourNote = '<div style="margin-top:4px;font-size:12px;color:var(--mint);font-weight:600;">★ У нас ведёт: ' + esc(aSubjs.join(", ") || "—") + '</div>';
+    var as = Object.keys(MY.activeTeachers[tc.name].subjects).map(function(k){ return MY.activeTeachers[tc.name].subjects[k]; });
+    ourNote = '<div style="margin-top:4px;font-size:12px;color:var(--mint);font-weight:600;">★ У нас ведёт: ' + esc(as.join(", ") || "—") + '</div>';
   } else if(rel === "archive"){
-    var hInfo = MY.histTeachers[tc.name];
-    var hSubjs = Object.keys(hInfo.subjects).map(function(k){ return hInfo.subjects[k].name; });
-    ourNote = '<div style="margin-top:4px;font-size:12px;color:var(--arch);font-weight:600;">🕓 Вёл у нас: ' + esc(hSubjs.join(", ")) + (hInfo.lastDate ? (' (до ' + fmtDMY(hInfo.lastDate) + ')') : '') + '</div>';
+    var hi = MY.histTeachers[tc.name], hs = Object.keys(hi.subjects).map(function(k){ return hi.subjects[k].name; });
+    ourNote = '<div style="margin-top:4px;font-size:12px;color:var(--arch);font-weight:600;">🕓 Вёл у нас: ' + esc(hs.join(", ")) + (hi.lastDate ? (' (до ' + fmtDMY(hi.lastDate) + ')') : '') + '</div>';
   }
-
-  var allSubjNames = Object.keys(tc.subjects).map(function(k){ return tc.subjects[k]; });
-  if(!allSubjNames.length) allSubjNames = Object.keys(tc.histSubjects).map(function(k){ return tc.histSubjects[k].name; });
-
+  var sNames = Object.keys(tc.subjects).map(function(k){ return tc.subjects[k]; });
+  if(!sNames.length) sNames = Object.keys(tc.histSubjects).map(function(k){ return tc.histSubjects[k].name; });
   var badges = [];
   if(curFlag) badges.push('<span class="pill cur">⭐ КУРАТОР</span>');
   if(info.current) badges.push('<span class="pill mint"><span class="dot-live"></span>каб. ' + esc(info.current.rooms.join("/") || "?") + ' · ' + esc(info.current.place) + '</span>');
@@ -1182,446 +859,250 @@ function renderTeacherRow(tc){
   else if(!curFlag && rel === "active") badges.push('<span class="pill mint">НАШ</span>');
   else if(!curFlag && rel === "archive") badges.push('<span class="pill arch">БЫЛ У НАС</span>');
 
-  return '<div class="' + cls + '" data-open-teacher="' + esc(tc.name) + '">'
-    + '<div class="row"><div class="title">' + (curFlag ? '⭐ ' : '👤 ') + esc(tc.name) + '</div><div style="display:flex;gap:4px;flex-wrap:wrap;">' + badges.join("") + '</div></div>'
+  return '<div class="' + cls + '" data-open-teacher="' + esc(tc.name) + '"><div class="row"><div class="title">' + (curFlag ? '⭐ ' : '👤 ') + esc(tc.name) + '</div><div style="display:flex;gap:4px;flex-wrap:wrap;">' + badges.join("") + '</div></div>'
     + (tc.fullName && tc.fullName !== tc.name ? '<div class="muted" style="font-size:11.5px;margin-top:1px;">' + esc(tc.fullName) + '</div>' : '')
-    + ourNote
-    + '<div class="muted" style="margin-top:4px;">' + esc(cNames) + (allSubjNames.length ? ' · ' + esc(allSubjNames.slice(0,3).join(", ")) : '')
-    + (tc.consultations.length ? (' · конс.: ' + tc.consultations.length) : '') + '</div></div>';
+    + ourNote + '<div class="muted" style="margin-top:4px;">' + esc(cNames) + (sNames.length ? ' · ' + esc(sNames.slice(0,3).join(", ")) : '') + (tc.consultations.length ? (' · конс.: ' + tc.consultations.length) : '') + '</div></div>';
 }
 
 function renderSubjectRow(sb){
-  var rel = subjRelation(sb.key);
-  var cls = "card clickable" + (rel === "active" ? " mine-active" : (rel === "archive" ? " mine-arch" : ""));
+  var rel = subjRelation(sb.key), cls = "card clickable" + (rel === "active" ? " mine-active" : (rel === "archive" ? " mine-arch" : ""));
   var cNames = Object.keys(sb.campuses).map(function(c){ return campusInfo(c).short; }).join(" · ");
-  var activeTCnt = Object.keys(sb.teachers).length;
-  var totalTCnt = Object.keys(Object.assign({}, sb.teachers, sb.histTeachers)).length;
-
+  var totalT = Object.keys(Object.assign({}, sb.teachers, sb.histTeachers)).length;
   var ourNote = "";
-  if(rel === "active"){
-    var tNow = Object.keys(MY.activeSubj[sb.key].teachers);
-    ourNote = '<div style="margin-top:4px;font-size:12px;color:var(--mint);font-weight:600;">★ У нас: ' + esc(tNow.join(", ") || "препод не указан") + '</div>';
-  } else if(rel === "archive"){
-    var hItem = MY.histSubj[sb.key];
-    var tOld = Object.keys(hItem.t || {});
-    ourNote = '<div style="margin-top:4px;font-size:12px;color:var(--arch);font-weight:600;">🕓 Было у нас: ' + esc(tOld.join(", ") || "препод не указан") + (hItem.l ? (' · до ' + fmtDMY(hItem.l)) : '') + '</div>';
+  if(rel === "active") ourNote = '<div style="margin-top:4px;font-size:12px;color:var(--mint);font-weight:600;">★ У нас: ' + esc(Object.keys(MY.activeSubj[sb.key].teachers).join(", ") || "—") + '</div>';
+  else if(rel === "archive"){
+    var hi = MY.histSubj[sb.key];
+    ourNote = '<div style="margin-top:4px;font-size:12px;color:var(--arch);font-weight:600;">🕓 Было у нас: ' + esc(Object.keys(hi.t||{}).join(", ") || "—") + (hi.l ? (' · до ' + fmtDMY(hi.l)) : '') + '</div>';
   }
-  var badge = rel === "active" ? '<span class="pill mint">МОЙ</span>'
-    : (rel === "archive" ? '<span class="pill arch">БЫЛ У НАС</span>'
-    : (sb.isArchive ? '<span class="pill arch">АРХИВ</span>' : '<span class="pill blue">' + activeTCnt + ' преп.</span>'));
-  var meta = (cNames ? cNames + ' · ' : '')
-    + (sb.entries.length ? ('пар: ' + sb.entries.length) : ('архив' + (sb.lastHistDate ? ' до ' + fmtDMY(sb.lastHistDate) : '')))
-    + (totalTCnt ? (' · преп.: ' + totalTCnt) : '')
-    + (sb.exams.length ? (' · экз.: ' + sb.exams.length) : '');
-  return '<div class="' + cls + '" data-open-subj="' + esc(sb.key) + '">'
-    + '<div class="row"><div class="title">📚 ' + esc(sb.name) + '</div>' + badge + '</div>'
-    + ourNote + '<div class="muted" style="margin-top:4px;">' + esc(meta) + '</div></div>';
+  var badge = rel === "active" ? '<span class="pill mint">МОЙ</span>' : (rel === "archive" ? '<span class="pill arch">БЫЛ У НАС</span>' : (sb.isArchive ? '<span class="pill arch">АРХИВ</span>' : '<span class="pill blue">' + Object.keys(sb.teachers).length + ' преп.</span>'));
+  return '<div class="' + cls + '" data-open-subj="' + esc(sb.key) + '"><div class="row"><div class="title">📚 ' + esc(sb.name) + '</div>' + badge + '</div>'
+    + ourNote + '<div class="muted" style="margin-top:4px;">' + esc(cNames) + (sb.entries.length ? (' · пар: ' + sb.entries.length) : (' · архив')) + (totalT ? (' · преп.: ' + totalT) : '') + '</div></div>';
 }
 
 function renderGroupRow(gr){
   var isMine = CFG.group && gr.name === CFG.group;
-  return '<div class="card clickable' + (isMine ? ' mine' : '') + '" data-open-group="' + esc(gr.name) + '">'
-    + '<div class="row"><div class="title">👥 ' + esc(gr.name) + (isMine ? ' <span class="pill gold">МОЯ</span>' : '') + '</div><span class="pill">' + esc(campusInfo(gr.campus).short) + '</span></div>'
+  return '<div class="card clickable' + (isMine ? ' mine' : '') + '" data-open-group="' + esc(gr.name) + '"><div class="row"><div class="title">👥 ' + esc(gr.name) + (isMine ? ' <span class="pill gold">МОЯ</span>' : '') + '</div><span class="pill">' + esc(campusInfo(gr.campus).short) + '</span></div>'
     + '<div class="muted" style="margin-top:4px;">' + (gr.entries.length ? ('Пар: ' + gr.entries.length) : 'Только архив') + (gr.exams.length ? (' · экз.: ' + gr.exams.length) : '') + '</div></div>';
 }
 
 function renderConsultCard(c, opts){
   opts = opts || {};
-  var rel = consultRelation(c);
-  var direct = consultForMyGroup(c);
-  var cls = "card" + (rel === "curator" ? " is-curator" : (rel === "active" ? " mine-active" : (rel === "archive" ? " mine-arch" : "")))
-    + (opts.isPast ? " past-item" : "");
+  var rel = consultRelation(c), direct = consultForMyGroup(c);
+  var cls = "card" + (rel === "curator" ? " is-curator" : (rel === "active" ? " mine-active" : (rel === "archive" ? " mine-arch" : ""))) + (opts.isPast ? " past-item" : "");
   var d = parseIso(c.date);
   var headLeft = opts.showDate ? (fmtDM(d) + (c.time ? (' · ' + esc(c.time)) : '')) : (esc(c.time || "По расписанию"));
-  var badge = rel === "curator" ? '<span class="pill cur">⭐ КУРАТОР</span>'
-    : (direct ? '<span class="pill mint">ДЛЯ ' + esc(CFG.group) + '</span>'
-    : (rel === "active" ? '<span class="pill mint">НАШ ПРЕПОД</span>'
-    : (rel === "archive" ? '<span class="pill arch">БЫЛ У НАС</span>' : '<span class="pill blue">КОНСУЛЬТАЦИЯ</span>')));
-
+  var badge = rel === "curator" ? '<span class="pill cur">⭐ КУРАТОР</span>' : (direct ? '<span class="pill mint">ДЛЯ ' + esc(CFG.group) + '</span>' : (rel === "active" ? '<span class="pill mint">НАШ ПРЕПОД</span>' : (rel === "archive" ? '<span class="pill arch">БЫЛ У НАС</span>' : '<span class="pill blue">КОНСУЛЬТАЦИЯ</span>')));
   var h = '<div class="' + cls + '"><div class="row"><div class="title">' + headLeft + '</div>' + badge + '</div>';
-  if(!opts.hideTeacher){
-    var tName = c.teacherFull || c.teacher;
-    var tCls = teacherTagClass(c.teacher);
-    h += '<div style="margin-top:5px;"><span class="link-tag' + tCls + '" data-teacher="' + esc(c.teacher) + '">'
-      + (isCurator(c.teacher) ? '⭐ ' : '👤 ') + esc(tName) + '</span></div>';
-  }
+  if(!opts.hideTeacher) h += '<div style="margin-top:5px;"><span class="link-tag' + teacherTagClass(c.teacher) + '" data-teacher="' + esc(c.teacher) + '">' + (isCurator(c.teacher) ? '⭐ ' : '👤 ') + esc(c.teacherFull || c.teacher) + '</span></div>';
   h += '<div class="l-meta">';
   if(c.room) h += '<span class="pill gold">' + (/^\d/.test(c.room) ? ('каб. ' + esc(c.room)) : esc(c.room)) + '</span>';
   if(c.place) h += '<span class="pill">' + esc(c.place) + '</span>';
-  h += '<span class="pill">👥 ' + esc(c.forAll ? "Все группы" : c.groups) + '</span>';
-  h += '</div></div>';
-  return h;
+  return h + '<span class="pill">👥 ' + esc(c.forAll ? "Все группы" : c.groups) + '</span></div></div>';
 }
 
 function renderConsultationsTab(ql){
   var h = renderCampusChips();
-  if(CFG.group || CFG.curator){
-    h += '<div class="chips"><button class="chip mint' + (STATE.onlyMyConsult ? ' active' : '') + '" id="myConsBtn">★ Наши преподы и ' + esc(CFG.group || "куратор") + '</button></div>';
-  }
+  if(CFG.group || CFG.curator) h += '<div class="chips"><button class="chip mint' + (STATE.onlyMyConsult ? ' active' : '') + '" id="myConsBtn">★ Наши преподы и ' + esc(CFG.group || "куратор") + '</button></div>';
   h += renderLegend();
-
-  var filtered = DB.consultations.filter(function(c){
+  var flt = DB.consultations.filter(function(c){
     if(STATE.campus !== "all" && c.realCampuses.indexOf(STATE.campus) === -1) return false;
     if(STATE.onlyMyConsult && !consultRelation(c)) return false;
-    if(!ql) return true;
-    var hay = [c.teacher, c.teacherFull, c.groups, c.room, c.place, c.placeRaw, c.time, fmtDM(parseIso(c.date))].join(" ").toLowerCase();
-    return hay.indexOf(ql) !== -1;
+    return !ql || [c.teacher, c.teacherFull, c.groups, c.room, c.place, c.time].join(" ").toLowerCase().indexOf(ql) !== -1;
   });
-
-  if(!filtered.length && !DB.consultationFiles.length){
-    return h + '<div class="empty">График консультаций пока не найден на сайте</div>';
-  }
-
-  if(filtered.length){
-    var byDate = {};
-    filtered.forEach(function(c){ (byDate[c.date] = byDate[c.date] || []).push(c); });
-    var up = Object.keys(byDate).filter(function(d){ return d >= TODAY_ISO; }).sort();
-    var past = Object.keys(byDate).filter(function(d){ return d < TODAY_ISO; }).sort().reverse();
-
-    var renderDay = function(dIso, isPast){
-      var dObj = parseIso(dIso);
-      var wd = DAY_FULL_BY_JS[dObj.getDay()] || "";
-      var tag = dIso === TODAY_ISO ? " (сегодня)" : (dIso === TMRW_ISO ? " (завтра)" : "");
-      var list = byDate[dIso].slice().sort(function(a,b){
-        var pa = (consultForMyGroup(a) ? 4 : teacherPriority(a.teacher));
-        var pb = (consultForMyGroup(b) ? 4 : teacherPriority(b.teacher));
-        if(pa !== pb) return pb - pa;
-        return (a.time || "").localeCompare(b.time || "") || a.teacher.localeCompare(b.teacher, "ru");
+  if(flt.length){
+    var byD = {}; flt.forEach(function(c){ (byD[c.date] = byD[c.date] || []).push(c); });
+    var up = Object.keys(byD).filter(function(d){ return d >= TODAY_ISO; }).sort();
+    var past = Object.keys(byD).filter(function(d){ return d < TODAY_ISO; }).sort().reverse();
+    var rDay = function(dIso, isPast){
+      var dO = parseIso(dIso), wd = DAY_FULL_BY_JS[dO.getDay()] || "", tag = dIso === TODAY_ISO ? " (сегодня)" : (dIso === TMRW_ISO ? " (завтра)" : "");
+      var lst = byD[dIso].slice().sort(function(a,b){
+        var pa = consultForMyGroup(a) ? 4 : teacherPriority(a.teacher), pb = consultForMyGroup(b) ? 4 : teacherPriority(b.teacher);
+        return pa !== pb ? (pb - pa) : (a.time||"").localeCompare(b.time||"") || a.teacher.localeCompare(b.teacher,"ru");
       });
-      return '<div class="day-head' + (dIso === TODAY_ISO ? ' today' : '') + '"><span>' + wd + ' · ' + fmtDM(dObj) + tag + '</span><span>' + list.length + '</span></div>'
-        + list.map(function(c){ return renderConsultCard(c, {isPast:isPast}); }).join("");
+      return '<div class="day-head' + (dIso === TODAY_ISO ? ' today' : '') + '"><span>' + wd + ' · ' + fmtDM(dO) + tag + '</span><span>' + lst.length + '</span></div>'
+        + lst.map(function(c){ return renderConsultCard(c, {isPast:isPast}); }).join("");
     };
-
-    up.forEach(function(d){ h += renderDay(d, false); });
+    up.forEach(function(d){ h += rDay(d, false); });
     if(past.length){
-      h += up.length ? '<div class="past-divider">Прошедшие консультации</div>' : '<div class="muted" style="margin:2px 2px 6px;">Актуальных консультаций нет — ниже прошедшие</div>';
-      past.forEach(function(d){ h += renderDay(d, true); });
+      h += up.length ? '<div class="past-divider">Прошедшие консультации</div>' : '<div class="muted" style="margin:2px 2px 6px;">Актуальных нет — ниже прошедшие</div>';
+      past.forEach(function(d){ h += rDay(d, true); });
     }
-  } else {
-    h += '<div class="empty">По фильтру консультаций не найдено</div>';
-  }
-
+  } else h += '<div class="empty">Консультаций не найдено</div>';
   if(DB.consultationFiles.length){
-    h += '<div class="sec-title">PDF-файлы графика консультаций</div>';
-    DB.consultationFiles.forEach(function(cf){
-      h += '<div class="card"><div class="row"><div class="title">📄 ' + esc(cf.title) + '</div>'
-        + '<a class="btn" href="' + esc(cf.url) + '" target="_blank" rel="noopener">PDF ↗</a></div></div>';
-    });
+    h += '<div class="sec-title">PDF графика консультаций</div>' + DB.consultationFiles.map(function(cf){
+      return '<div class="card"><div class="row"><div class="title">📄 ' + esc(cf.title) + '</div><a class="btn" href="' + esc(cf.url) + '" target="_blank" rel="noopener">PDF ↗</a></div></div>';
+    }).join("");
+  }
+  return h;
+}
+
+function renderReplCard(it, isPast){
+  var pt = PAIR_TIMES[(it.pair||1)-1], tm = pt ? (pt[0] + "–" + pt[1]) : "";
+  var h = '<div class="card' + (it.isMine ? ' mine' : '') + (isPast ? ' past-item' : '') + '"><div class="row"><div><span class="l-num">' + it.pair + ' пара</span>' + (tm ? '<span class="l-time">' + tm + '</span>' : '') + '</div>'
+    + (it.kind === "room" ? '<span class="pill blue">🚪 КАБИНЕТ</span>' : (it.cancelled ? '<span class="pill coral">❌ ОТМЕНА</span>' : '<span class="pill gold">⚠️ ЗАМЕНА</span>')) + '</div>';
+  if(it.kind === "room"){
+    var sk = findSubjKey(it.now);
+    h += '<div style="margin-top:6px;font-weight:700;font-size:14.5px;">→ каб. ' + esc(it.room||"—") + (it.now ? (' · ' + (sk ? '<span class="link-subj" data-subj="' + esc(sk) + '" style="cursor:pointer;color:var(--blue);">' + esc(it.now) + '</span>' : esc(it.now))) : '') + '</div>';
+  } else if(it.cancelled){
+    h += '<div style="margin-top:6px;font-weight:700;font-size:14px;color:var(--coral);">Пара отменена</div>';
+    if(it.was || it.wasTeacher) h += '<div class="was-line">было: <s>' + esc(it.was||"—") + '</s>' + (it.wasTeacher ? (' · ' + esc(it.wasTeacher)) : '') + '</div>';
+  } else {
+    var nk = findSubjKey(it.now);
+    h += '<div style="margin-top:6px;font-weight:700;font-size:14.5px;">' + (nk ? '<span class="link-subj" data-subj="' + esc(nk) + '" style="cursor:pointer;">' + esc(it.now) + '</span>' : esc(it.now||"—")) + '</div>';
+    if(it.was || it.wasTeacher) h += '<div class="was-line">было: <s>' + esc(it.was||"—") + '</s>' + (it.wasTeacher ? (' · ' + esc(it.wasTeacher)) : '') + '</div>';
+  }
+  h += '<div class="l-meta">';
+  if(it.isMine) h += '<span class="pill gold">МОЯ</span>';
+  var gKey = it.group && DB.groups[it.group] ? it.group : findGroupKey(it.groupRaw, it.campus), gLbl = gKey || it.groupRaw || "";
+  if(gLbl) h += gKey ? '<span class="link-tag" data-group="' + esc(gKey) + '">👥 ' + esc(gLbl) + '</span>' : '<span class="pill">👥 ' + esc(gLbl) + '</span>';
+  if(it.room && it.kind !== "room") h += '<span class="pill gold">каб. ' + esc(it.room) + '</span>';
+  if(it.place) h += '<span class="pill">' + esc(it.place) + '</span>';
+  var tRaw = it.nowTeacher || (it.cancelled ? it.wasTeacher : "");
+  if(tRaw){ var tk = findTeacherKey(tRaw); h += tk ? '<span class="link-tag' + teacherTagClass(tk) + '" data-teacher="' + esc(tk) + '">' + (isCurator(tk) ? '⭐ ' : '👤 ') + esc(tk) + '</span>' : '<span class="pill">👤 ' + esc(tRaw) + '</span>'; }
+  return h + '</div></div>';
+}
+
+function renderReplacementsTab(ql){
+  var h = renderCampusChips();
+  if(CFG.group) h += '<div class="chips"><button class="chip' + (STATE.onlyMyRepl ? ' active' : '') + '" id="myReplBtn">Только ' + esc(CFG.group) + '</button></div>';
+  var flt = DB.replItems.filter(function(it){
+    if(STATE.campus !== "all" && it.realCampuses.indexOf(STATE.campus) === -1) return false;
+    if(STATE.onlyMyRepl && !it.isMine) return false;
+    return !ql || [it.group, it.groupRaw, it.was, it.now, it.nowTeacher, it.room, it.place].join(" ").toLowerCase().indexOf(ql) !== -1;
+  });
+  if(!flt.length) return h + '<div class="empty">' + (DB.replItems.length ? "По фильтру не найдено" : "Замен пока нет 🎉") + '</div>';
+  var byD = {}; flt.forEach(function(it){ (byD[it.date] = byD[it.date] || []).push(it); });
+  var up = Object.keys(byD).filter(function(d){ return d >= TODAY_ISO; }).sort();
+  var past = Object.keys(byD).filter(function(d){ return d < TODAY_ISO; }).sort().reverse();
+  var rDay = function(dIso, isPast){
+    var dO = parseIso(dIso), wd = DAY_FULL_BY_JS[dO.getDay()] || "", tag = dIso === TODAY_ISO ? " (сегодня)" : (dIso === TMRW_ISO ? " (завтра)" : "");
+    var lst = byD[dIso].slice().sort(function(a,b){ return (a.isMine !== b.isMine ? (a.isMine ? -1 : 1) : (a.pair - b.pair || (a.group||a.groupRaw).localeCompare(b.group||b.groupRaw,"ru"))); });
+    return '<div class="day-head' + (dIso === TODAY_ISO ? ' today' : '') + '"><span>' + wd + ' · ' + fmtDM(dO) + tag + '</span><span>' + lst.length + '</span></div>' + lst.map(function(it){ return renderReplCard(it, isPast); }).join("");
+  };
+  up.forEach(function(d){ h += rDay(d, false); });
+  if(past.length){ h += up.length ? '<div class="past-divider">Прошедшие на этой неделе</div>' : '<div class="muted" style="margin:2px 2px 6px;">Актуальных нет — ниже прошедшие</div>'; past.forEach(function(d){ h += rDay(d, true); }); }
+  return h;
+}
+
+function renderExamCard(ex){
+  var d = parseIso(ex.date), isMine = isMyGroupMatch(ex.group);
+  var badge = ex.kind === "consult" ? '<span class="pill blue">КОНСУЛЬТАЦИЯ</span>' : (ex.kind === "pm" ? '<span class="pill coral">ЭКЗАМЕН ПМ</span>' : '<span class="pill gold">ЭКЗАМЕН</span>');
+  return '<div class="card' + (isMine ? ' mine' : '') + '"><div class="row"><div class="title">' + fmtDM(d) + (ex.time ? ' · ' + esc(ex.time) : '') + '</div>' + badge + '</div>'
+    + '<div style="margin-top:4px;font-weight:600;">' + esc(ex.title) + '</div><div class="l-meta">' + (isMine ? '<span class="pill gold">МОЯ</span>' : '')
+    + (ex.group ? '<span class="link-tag" data-group="' + esc(ex.group) + '">👥 ' + esc(ex.group) + '</span>' : '')
+    + (ex.rooms ? '<span class="pill gold">каб. ' + esc(ex.rooms) + '</span>' : '')
+    + ((ex._realPlace || ex.place) ? '<span class="pill">' + esc(ex._realPlace || ex.place) + '</span>' : '')
+    + (ex.teachers || []).map(function(tn){ return '<span class="link-tag' + teacherTagClass(tn) + '" data-teacher="' + esc(tn) + '">' + (isCurator(tn) ? '⭐ ' : '👤 ') + esc(tn) + '</span>'; }).join("") + '</div></div>';
+}
+function renderExamFileCard(ef){
+  return '<div class="card"><div class="row"><div><div class="title">📄 ' + esc(ef.title) + '</div><div class="muted">' + esc(campusInfo(ef.campus).short) + (ef.group_hint ? ' · гр. ' + esc(ef.group_hint) : '') + '</div></div><a class="btn" href="' + esc(ef.url) + '" target="_blank" rel="noopener">PDF ↗</a></div></div>';
+}
+
+function renderTeacherDetail(name){
+  var tc = DB.teachers[name]; if(!tc) return '<div class="empty">Преподаватель не найден</div>';
+  var curFlag = isCurator(tc.name), rel = teacherRelation(tc.name), info = teacherLiveInfo(tc);
+  var h = '<div class="back-bar"><button class="btn" id="backBtn">← Назад</button><div class="title">' + (curFlag ? '⭐ ' : '👤 ') + esc(tc.name) + '</div>'
+    + (curFlag ? '<span class="pill cur">КУРАТОР</span>' : '') + (rel === "active" ? '<span class="pill mint">НАШ</span>' : (rel === "archive" ? '<span class="pill arch">ВЁЛ У НАС</span>' : '')) + '</div>';
+  if(tc.fullName && tc.fullName !== tc.name) h += '<div class="muted" style="margin:-4px 2px 10px;">' + esc(tc.fullName) + '</div>';
+  if(curFlag || rel){
+    var bc = curFlag ? "our-box cur-box" : (rel === "active" ? "our-box" : "our-box arch-only");
+    h += '<div class="' + bc + '"><div class="our-title">' + (curFlag ? '⭐ Куратор группы ' : (rel === "active" ? '★ У вашей группы ' : '🕓 Вёл у вашей группы ')) + esc(CFG.group) + '</div>';
+    if(MY.activeTeachers[tc.name]) h += '<div class="status-line">Сейчас: ' + Object.keys(MY.activeTeachers[tc.name].subjects).map(function(sk){ return '<span class="link-tag mint" data-subj="' + esc(sk) + '">📚 ' + esc(MY.activeTeachers[tc.name].subjects[sk]) + '</span>'; }).join(" ") + '</div>';
+    if(MY.histTeachers[tc.name]){
+      var hs = MY.histTeachers[tc.name].subjects;
+      var hl = Object.keys(hs).filter(function(sk){ return !MY.activeTeachers[tc.name] || !MY.activeTeachers[tc.name].subjects[sk]; }).map(function(sk){ return '<span class="link-tag arch" data-subj="' + esc(sk) + '">📚 ' + esc(hs[sk].name) + (hs[sk].lastDate ? ' · до ' + fmtDMY(hs[sk].lastDate) : '') + '</span>'; });
+      if(hl.length) h += '<div class="status-line">В архиве: ' + hl.join(" ") + '</div>';
+    }
+    h += '</div>';
+  }
+  if(tc.entries.length){
+    h += '<div class="status-box">';
+    if(info.current) h += '<div class="status-line"><span class="dot-live"></span><strong>Сейчас (' + info.current.pair + ' п., ост. ' + humanMins(info.current.endMs - NOW.getTime()) + '):</strong> ' + esc(info.current.subject) + ' · <strong>каб. ' + esc(info.current.rooms.join("/") || "—") + '</strong> (' + esc(info.current.place) + ') · гр. ' + esc(info.current.groups.join(", ")) + '</div>';
+    else h += '<div class="status-line">⚪ <strong>Прямо сейчас пары нет</strong></div>';
+    if(info.next) h += '<div class="status-line">⏭ <strong>Ближайшая:</strong> ' + (info.next.date === TODAY_ISO ? "Сегодня" : (info.next.date === TMRW_ISO ? "Завтра" : fmtDM(parseIso(info.next.date)))) + ', ' + info.next.pair + ' п. (' + info.next.startStr + '–' + info.next.endStr + ') · каб. ' + esc(info.next.rooms.join("/") || "—") + ' (' + esc(info.next.place) + ') · гр. ' + esc(info.next.groups.join(", ")) + '</div>';
+    var wb = function(lbl, w){
+      if(!w.count) return '<div class="status-line muted">🪟 <strong>' + lbl + ':</strong> пар нет</div>';
+      if(!w.wins.length) return '<div class="status-line">🪟 <strong>Окна ' + lbl.toLowerCase() + ':</strong> нет (' + w.span + ')</div>';
+      return '<div class="status-line">🪟 <strong>Окна ' + lbl.toLowerCase() + ':</strong><br>' + w.wins.map(function(x){ return '<strong>' + x.time + '</strong> (' + x.pairs + ') · до: ' + esc(x.before) + ' → после: ' + esc(x.after); }).join('<br>') + '</div>';
+    };
+    h += wb("Сегодня", info.todayWin) + wb("Завтра", info.tmrwWin) + '</div>';
+  }
+  if(tc.consultations.length){
+    h += '<div class="sec-title">Консультации (' + tc.consultations.length + ')</div>' + tc.consultations.map(function(c){ return renderConsultCard(c, {showDate:true, hideTeacher:true, isPast:c.date < TODAY_ISO}); }).join("");
+  }
+  var allSK = Object.keys(Object.assign({}, tc.subjects, tc.histSubjects));
+  if(allSK.length){
+    h += '<div class="sec-title">Предметы</div><div class="chips">' + allSK.map(function(sk){
+      var sRel = subjRelation(sk), cl = sRel === "active" ? " mint" : (sRel === "archive" ? " arch" : "");
+      return '<span class="link-tag' + cl + '" data-subj="' + esc(sk) + '">📚 ' + esc(tc.subjects[sk] || tc.histSubjects[sk].name) + (tc.subjects[sk] ? '' : ' (архив)') + '</span>';
+    }).join("") + '</div>';
+  }
+  var topR = Object.keys(tc.rooms).sort(function(a,b){ return tc.rooms[b] - tc.rooms[a]; }).slice(0, 8);
+  h += '<div class="muted" style="margin-bottom:8px;">📍 ' + esc(Object.keys(tc.campuses).map(function(c){ return campusInfo(c).name; }).join(", ")) + (topR.length ? (' · частые каб.: ' + esc(topR.join(", "))) : '') + '</div>';
+  if(tc.exams.length) h += '<div class="sec-title">Экзамены</div>' + tc.exams.map(renderExamCard).join("");
+  if(tc.entries.length) h += '<div class="sec-title">Расписание</div>' + renderWeekChips() + renderScheduleByDays(tc.entries, {showGroup:true, showTeachers:false, hideEmptyDays:true});
+  return h;
+}
+
+function renderSubjectDetail(sk){
+  var sb = DB.subjects[sk]; if(!sb) return '<div class="empty">Предмет не найден</div>';
+  var rel = subjRelation(sk);
+  var h = '<div class="back-bar"><button class="btn" id="backBtn">← Назад</button><div class="title">📚 ' + esc(sb.name) + '</div>' + (rel === "active" ? '<span class="pill mint">МОЙ</span>' : (rel === "archive" ? '<span class="pill arch">БЫЛ У НАС</span>' : '')) + '</div>';
+  if(rel){
+    h += '<div class="' + (rel === "active" ? "our-box" : "our-box arch-only") + '"><div class="our-title">' + (rel === "active" ? '★ У вашей группы ' : '🕓 Было у вашей группы ') + esc(CFG.group) + '</div>';
+    if(MY.activeSubj[sk]) h += '<div class="status-line">Сейчас: ' + (Object.keys(MY.activeSubj[sk].teachers).map(function(tn){ return '<span class="link-tag' + teacherTagClass(tn) + '" data-teacher="' + esc(tn) + '">' + (isCurator(tn) ? '⭐ ' : '👤 ') + esc(tn) + '</span>'; }).join(" ") || "—") + '</div>';
+    if(MY.histSubj[sk]){
+      var hi = MY.histSubj[sk], th = Object.keys(hi.t||{});
+      h += '<div class="status-line">' + (rel === "active" ? 'История: ' : 'Вёл: ') + (th.map(function(tn){ return '<span class="link-tag arch" data-teacher="' + esc(tn) + '">👤 ' + esc(tn) + (hi.t[tn] ? ' (до ' + fmtDMY(hi.t[tn]) + ')' : '') + '</span>'; }).join(" ") || "—") + '</div>';
+    }
+    h += '</div>';
+  }
+  var tAll = Object.keys(Object.assign({}, sb.teachers, sb.histTeachers)).sort(function(a,b){
+    var pa = teacherPriority(a), pb = teacherPriority(b);
+    return pa !== pb ? (pb - pa) : ((sb.teachers[b]||0) - (sb.teachers[a]||0) || a.localeCompare(b,"ru"));
+  });
+  h += '<div class="sec-title">Преподаватели (' + tAll.length + ')</div>' + (tAll.length ? tAll.map(function(tn){ return DB.teachers[tn] ? renderTeacherRow(DB.teachers[tn]) : ""; }).join("") : '<div class="muted">Не указаны</div>');
+  if(sb.exams.length) h += '<div class="sec-title">Экзамены</div>' + sb.exams.map(renderExamCard).join("");
+  if(sb.entries.length) h += '<div class="sec-title">Все пары</div>' + renderWeekChips() + renderScheduleByDays(sb.entries, {showGroup:true, showTeachers:true, hideEmptyDays:true});
+  return h;
+}
+
+function renderGroupDetail(gn){
+  var gr = DB.groups[gn]; if(!gr) return '<div class="empty">Группа не найдена</div>';
+  var isMine = CFG.group && gr.name === CFG.group;
+  var h = '<div class="back-bar"><button class="btn" id="backBtn">← Назад</button><div class="title">👥 ' + esc(gr.name) + ' · ' + esc(campusInfo(gr.campus).short) + '</div>' + (isMine ? '<span class="pill gold">МОЯ</span>' : '') + '</div>';
+  if(gr.exams.length || gr.examFiles.length) h += '<div class="sec-title">Экзамены</div>' + gr.exams.map(renderExamCard).join("") + gr.examFiles.map(renderExamFileCard).join("");
+  if(gr.entries.length) h += '<div class="sec-title">Расписание</div>' + renderWeekChips() + renderScheduleByDays(gr.entries, {showGroup:false, showTeachers:true, hideEmptyDays:false});
+  var ak = {}; gr.entries.forEach(function(e){ if(!e.cancelled) ak[e.subjKey] = true; });
+  var arch = Object.keys(gr.histMap||{}).filter(function(sk){ return !ak[sk]; }).sort(function(a,b){ return (gr.histMap[b].l||"").localeCompare(gr.histMap[a].l||""); });
+  if(arch.length){
+    h += '<div class="past-divider">Архив прошлых предметов (' + arch.length + ')</div>' + arch.map(function(sk){
+      var it = gr.histMap[sk];
+      return '<div class="card clickable' + (isMine ? ' mine-arch' : '') + '" data-open-subj="' + esc(sk) + '"><div class="row"><div class="title">📚 ' + esc(it.n||sk) + '</div><span class="pill arch">до ' + fmtDMY(it.l) + '</span></div><div class="muted" style="margin-top:4px;">Вёл: ' + esc(Object.keys(it.t||{}).join(", ") || "не указан") + '</div></div>';
+    }).join("");
   }
   return h;
 }
 
 function renderGlobalSearch(q){
   var ql = q.toLowerCase();
-  var tMatches = Object.keys(DB.teachers).filter(function(k){
-    var tc = DB.teachers[k];
-    if(!CFG.showArchive && tc.isArchive && !teacherPriority(k)) return false;
-    return k.toLowerCase().indexOf(ql) !== -1 || (tc.fullName && tc.fullName.toLowerCase().indexOf(ql) !== -1);
-  }).sort(function(a,b){
-    var pa = teacherPriority(a), pb = teacherPriority(b);
-    return pa !== pb ? (pb - pa) : a.localeCompare(b, "ru");
-  }).slice(0, 12);
-
-  var sMatches = Object.keys(DB.subjects).filter(function(k){
-    var sb = DB.subjects[k];
-    if(!CFG.showArchive && sb.isArchive && !subjRelation(k)) return false;
-    return sb.name.toLowerCase().indexOf(ql) !== -1;
-  }).sort(function(a,b){
-    var ra = subjRelation(a) === "active" ? 2 : (subjRelation(a) === "archive" ? 1 : 0);
-    var rb = subjRelation(b) === "active" ? 2 : (subjRelation(b) === "archive" ? 1 : 0);
-    return ra !== rb ? (rb - ra) : DB.subjects[a].name.localeCompare(DB.subjects[b].name, "ru");
-  }).slice(0, 15);
-
-  var gMatches = Object.keys(DB.groups).filter(function(k){ return k.toLowerCase().indexOf(ql) !== -1; }).sort().slice(0, 10);
-
-  if(!tMatches.length && !sMatches.length && !gMatches.length){
-    return '<div class="empty">Ничего не найдено по запросу «' + esc(q) + '»</div>';
-  }
+  var tM = Object.keys(DB.teachers).filter(function(k){ var tc = DB.teachers[k]; return (CFG.showArchive || !tc.isArchive || teacherPriority(k)) && (k.toLowerCase().indexOf(ql) !== -1 || (tc.fullName && tc.fullName.toLowerCase().indexOf(ql) !== -1)); })
+    .sort(function(a,b){ var pa = teacherPriority(a), pb = teacherPriority(b); return pa !== pb ? (pb - pa) : a.localeCompare(b,"ru"); }).slice(0, 12);
+  var sM = Object.keys(DB.subjects).filter(function(k){ var sb = DB.subjects[k]; return (CFG.showArchive || !sb.isArchive || subjRelation(k)) && sb.name.toLowerCase().indexOf(ql) !== -1; })
+    .sort(function(a,b){ var ra = subjRelation(a)==="active"?2:(subjRelation(a)==="archive"?1:0), rb = subjRelation(b)==="active"?2:(subjRelation(b)==="archive"?1:0); return ra !== rb ? (rb - ra) : DB.subjects[a].name.localeCompare(DB.subjects[b].name,"ru"); }).slice(0, 15);
+  var gM = Object.keys(DB.groups).filter(function(k){ return k.toLowerCase().indexOf(ql) !== -1; }).sort().slice(0, 10);
+  if(!tM.length && !sM.length && !gM.length) return '<div class="empty">Ничего не найдено</div>';
   var h = renderLegend();
-  if(tMatches.length){
-    h += '<div class="sec-title">Преподаватели (' + tMatches.length + ')</div>';
-    tMatches.forEach(function(tn){ h += renderTeacherRow(DB.teachers[tn]); });
-  }
-  if(sMatches.length){
-    h += '<div class="sec-title">Предметы (' + sMatches.length + ')</div>';
-    sMatches.forEach(function(sk){ h += renderSubjectRow(DB.subjects[sk]); });
-  }
-  if(gMatches.length){
-    h += '<div class="sec-title">Группы (' + gMatches.length + ')</div>';
-    gMatches.forEach(function(gn){ h += renderGroupRow(DB.groups[gn]); });
-  }
+  if(tM.length) h += '<div class="sec-title">Преподаватели (' + tM.length + ')</div>' + tM.map(function(k){ return renderTeacherRow(DB.teachers[k]); }).join("");
+  if(sM.length) h += '<div class="sec-title">Предметы (' + sM.length + ')</div>' + sM.map(function(k){ return renderSubjectRow(DB.subjects[k]); }).join("");
+  if(gM.length) h += '<div class="sec-title">Группы (' + gM.length + ')</div>' + gM.map(function(k){ return renderGroupRow(DB.groups[k]); }).join("");
   return h;
 }
 
-// ─── Вкладка «Замены» ───
-function renderReplCard(it, isPast){
-  var pt = PAIR_TIMES[(it.pair || 1) - 1];
-  var timeStr = pt ? (pt[0] + "–" + pt[1]) : "";
-  var h = '<div class="card' + (it.isMine ? ' mine' : '') + (isPast ? ' past-item' : '') + '">';
-  h += '<div class="row"><div><span class="l-num">' + it.pair + ' пара</span>' + (timeStr ? '<span class="l-time">' + timeStr + '</span>' : '') + '</div>';
-  h += it.kind === "room" ? '<span class="pill blue">🚪 КАБИНЕТ</span>' : (it.cancelled ? '<span class="pill coral">❌ ОТМЕНА</span>' : '<span class="pill gold">⚠️ ЗАМЕНА</span>');
-  h += '</div>';
-
-  if(it.kind === "room"){
-    var sKey = findSubjKey(it.now);
-    h += '<div style="margin-top:6px;font-weight:700;font-size:14.5px;">→ каб. ' + esc(it.room || "—")
-      + (it.now ? (' · ' + (sKey ? '<span class="link-subj" data-subj="' + esc(sKey) + '" style="cursor:pointer;color:var(--blue);">' + esc(it.now) + '</span>' : esc(it.now))) : '') + '</div>';
-  } else if(it.cancelled){
-    h += '<div style="margin-top:6px;font-weight:700;font-size:14px;color:var(--coral);">Пара отменена</div>';
-    if(it.was || it.wasTeacher) h += '<div class="was-line">было: <s>' + esc(it.was || "—") + '</s>' + (it.wasTeacher ? (' · ' + esc(it.wasTeacher)) : '') + '</div>';
-  } else {
-    var nKey = findSubjKey(it.now);
-    h += '<div style="margin-top:6px;font-weight:700;font-size:14.5px;">'
-      + (nKey ? '<span class="link-subj" data-subj="' + esc(nKey) + '" style="cursor:pointer;">' + esc(it.now) + '</span>' : esc(it.now || "—")) + '</div>';
-    if(it.was || it.wasTeacher) h += '<div class="was-line">было: <s>' + esc(it.was || "—") + '</s>' + (it.wasTeacher ? (' · ' + esc(it.wasTeacher)) : '') + '</div>';
-  }
-
-  h += '<div class="l-meta">';
-  if(it.isMine) h += '<span class="pill gold">МОЯ</span>';
-  var gKey = it.group && DB.groups[it.group] ? it.group : findGroupKey(it.groupRaw, it.campus);
-  var gLabel = gKey || it.groupRaw || "";
-  if(gLabel) h += gKey ? '<span class="link-tag" data-group="' + esc(gKey) + '">👥 ' + esc(gLabel) + '</span>' : '<span class="pill">👥 ' + esc(gLabel) + '</span>';
-  if(it.room && it.kind !== "room") h += '<span class="pill gold">каб. ' + esc(it.room) + '</span>';
-  if(it.place) h += '<span class="pill">' + esc(it.place) + '</span>';
-  var tRaw = it.nowTeacher || (it.cancelled ? it.wasTeacher : "");
-  if(tRaw){
-    var tKey = findTeacherKey(tRaw);
-    h += tKey ? '<span class="link-tag' + teacherTagClass(tKey) + '" data-teacher="' + esc(tKey) + '">' + (isCurator(tKey) ? '⭐ ' : '👤 ') + esc(tKey) + '</span>' : '<span class="pill">👤 ' + esc(tRaw) + '</span>';
-  }
-  h += '</div></div>';
-  return h;
-}
-
-function renderReplacementsTab(ql){
-  var h = renderCampusChips();
-  if(CFG.group) h += '<div class="chips"><button class="chip' + (STATE.onlyMyRepl ? ' active' : '') + '" id="myReplBtn">Только ' + esc(CFG.group) + '</button></div>';
-  var filtered = DB.replItems.filter(function(it){
-    if(STATE.campus !== "all" && it.realCampuses.indexOf(STATE.campus) === -1) return false;
-    if(STATE.onlyMyRepl && !it.isMine) return false;
-    if(!ql) return true;
-    return [it.group, it.groupRaw, it.was, it.wasTeacher, it.now, it.nowTeacher, it.room, it.place, campusInfo(it.campus).name].join(" ").toLowerCase().indexOf(ql) !== -1;
-  });
-  if(!filtered.length) return h + '<div class="empty">' + (DB.replItems.length ? "По фильтру замен не найдено" : "Замен пока нет 🎉") + '</div>';
-  var byDate = {};
-  filtered.forEach(function(it){ (byDate[it.date] = byDate[it.date] || []).push(it); });
-  var up = Object.keys(byDate).filter(function(d){ return d >= TODAY_ISO; }).sort();
-  var past = Object.keys(byDate).filter(function(d){ return d < TODAY_ISO; }).sort().reverse();
-  var renderDay = function(dIso, isPast){
-    var dObj = parseIso(dIso), wd = DAY_FULL_BY_JS[dObj.getDay()] || "";
-    var tag = dIso === TODAY_ISO ? " (сегодня)" : (dIso === TMRW_ISO ? " (завтра)" : "");
-    var list = byDate[dIso].slice().sort(function(a,b){
-      if(a.isMine !== b.isMine) return a.isMine ? -1 : 1;
-      return a.pair - b.pair || (a.group || a.groupRaw).localeCompare(b.group || b.groupRaw, "ru");
-    });
-    return '<div class="day-head' + (dIso === TODAY_ISO ? ' today' : '') + '"><span>' + wd + ' · ' + fmtDM(dObj) + tag + '</span><span>' + list.length + '</span></div>'
-      + list.map(function(it){ return renderReplCard(it, isPast); }).join("");
-  };
-  up.forEach(function(d){ h += renderDay(d, false); });
-  if(past.length){
-    h += up.length ? '<div class="past-divider">Прошедшие на этой неделе</div>' : '<div class="muted" style="margin:2px 2px 6px;">Актуальных замен нет — ниже прошедшие</div>';
-    past.forEach(function(d){ h += renderDay(d, true); });
-  }
-  return h;
-}
-
-// ─── Детальные карточки ───
-function renderTeacherDetail(name){
-  var tc = DB.teachers[name];
-  if(!tc) return '<div class="empty">Преподаватель не найден</div>';
-  var curFlag = isCurator(tc.name), rel = teacherRelation(tc.name), info = teacherLiveInfo(tc);
-  var h = '<div class="back-bar"><button class="btn" id="backBtn">← Назад</button><div class="title">' + (curFlag ? '⭐ ' : '👤 ') + esc(tc.name) + '</div>'
-    + (curFlag ? '<span class="pill cur">КУРАТОР</span>' : '')
-    + (rel === "active" ? '<span class="pill mint">НАШ</span>' : (rel === "archive" ? '<span class="pill arch">ВЁЛ У НАС</span>' : '')) + '</div>';
-  if(tc.fullName && tc.fullName !== tc.name){
-    h += '<div class="muted" style="margin:-4px 2px 10px;">' + esc(tc.fullName) + '</div>';
-  }
-
-  if(curFlag || rel){
-    var boxCls = curFlag ? "our-box cur-box" : (rel === "active" ? "our-box" : "our-box arch-only");
-    var titleTxt = curFlag ? ('⭐ Куратор группы ' + esc(CFG.group)) : ((rel === "active" ? '★ У вашей группы ' : '🕓 Вёл у вашей группы ') + esc(CFG.group));
-    h += '<div class="' + boxCls + '"><div class="our-title">' + titleTxt + '</div>';
-    if(MY.activeTeachers[tc.name]){
-      h += '<div class="status-line">Сейчас ведёт: ' + Object.keys(MY.activeTeachers[tc.name].subjects).map(function(sk){
-        return '<span class="link-tag mint" data-subj="' + esc(sk) + '">📚 ' + esc(MY.activeTeachers[tc.name].subjects[sk]) + '</span>';
-      }).join(" ") + '</div>';
-    }
-    if(MY.histTeachers[tc.name]){
-      var hSub = MY.histTeachers[tc.name].subjects;
-      var hLines = Object.keys(hSub).filter(function(sk){ return !MY.activeTeachers[tc.name] || !MY.activeTeachers[tc.name].subjects[sk]; }).map(function(sk){
-        return '<span class="link-tag arch" data-subj="' + esc(sk) + '">📚 ' + esc(hSub[sk].name) + (hSub[sk].lastDate ? ' · до ' + fmtDMY(hSub[sk].lastDate) : '') + '</span>';
-      });
-      if(hLines.length) h += '<div class="status-line">В архиве: ' + hLines.join(" ") + '</div>';
-    }
-    if(curFlag && !rel) h += '<div class="muted">Отмечен вами как куратор в настройках ⚙️</div>';
-    h += '</div>';
-  }
-
-  if(tc.entries.length){
-    h += '<div class="status-box">';
-    if(info.current){
-      h += '<div class="status-line"><span class="dot-live"></span><strong>Сейчас (' + info.current.pair + ' п., ост. ' + humanMins(info.current.endMs - NOW.getTime()) + '):</strong> '
-        + esc(info.current.subject) + ' · <strong>каб. ' + esc(info.current.rooms.join("/") || "—") + '</strong> (' + esc(info.current.place) + ') · гр. ' + esc(info.current.groups.join(", ")) + '</div>';
-    } else {
-      h += '<div class="status-line">⚪ <strong>Прямо сейчас пары нет</strong></div>';
-    }
-    if(info.next){
-      var dLbl = info.next.date === TODAY_ISO ? "Сегодня" : (info.next.date === TMRW_ISO ? "Завтра" : fmtDM(parseIso(info.next.date)));
-      h += '<div class="status-line">⏭ <strong>Ближайшая:</strong> ' + dLbl + ', ' + info.next.pair + ' п. (' + info.next.startStr + '–' + info.next.endStr + ') · каб. '
-        + esc(info.next.rooms.join("/") || "—") + ' (' + esc(info.next.place) + ') · гр. ' + esc(info.next.groups.join(", ")) + '</div>';
-    }
-    var winBlock = function(label, w){
-      if(!w.count) return '<div class="status-line muted">🪟 <strong>' + label + ':</strong> пар нет</div>';
-      if(!w.wins.length) return '<div class="status-line">🪟 <strong>Окна ' + label.toLowerCase() + ':</strong> нет (' + w.span + ')</div>';
-      return '<div class="status-line">🪟 <strong>Окна ' + label.toLowerCase() + ':</strong><br>'
-        + w.wins.map(function(x){ return '<strong>' + x.time + '</strong> (' + x.pairs + ') · до: ' + esc(x.before) + ' → после: ' + esc(x.after); }).join('<br>') + '</div>';
-    };
-    h += winBlock("Сегодня", info.todayWin) + winBlock("Завтра", info.tmrwWin) + '</div>';
-  } else {
-    h += '<div class="card"><div class="muted">Сейчас пар в актуальном расписании нет.</div></div>';
-  }
-
-  if(tc.consultations.length){
-    h += '<div class="sec-title">Консультации (' + tc.consultations.length + ')</div>';
-    tc.consultations.forEach(function(c){ h += renderConsultCard(c, {showDate:true, hideTeacher:true, isPast:c.date < TODAY_ISO}); });
-  }
-
-  var allSubKeys = Object.keys(Object.assign({}, tc.subjects, tc.histSubjects));
-  if(allSubKeys.length){
-    h += '<div class="sec-title">Все предметы преподавателя</div><div class="chips">';
-    allSubKeys.forEach(function(sk){
-      var isAct = !!tc.subjects[sk], sName = tc.subjects[sk] || tc.histSubjects[sk].name, sRel = subjRelation(sk);
-      var tagCls = sRel === "active" ? " mint" : (sRel === "archive" ? " arch" : "");
-      h += '<span class="link-tag' + tagCls + '" data-subj="' + esc(sk) + '">📚 ' + esc(sName) + (isAct ? '' : ' (архив)') + '</span>';
-    });
-    h += '</div>';
-  }
-  var topRooms = Object.keys(tc.rooms).sort(function(a,b){ return tc.rooms[b] - tc.rooms[a]; }).slice(0, 8);
-  var cNames = Object.keys(tc.campuses).map(function(c){ return campusInfo(c).name; }).join(", ");
-  h += '<div class="muted" style="margin-bottom:8px;">📍 ' + esc(cNames) + (topRooms.length ? ' · частые каб.: ' + esc(topRooms.join(", ")) : '') + '</div>';
-
-  if(tc.exams.length){
-    h += '<div class="sec-title">Экзамены</div>';
-    tc.exams.forEach(function(ex){ h += renderExamCard(ex); });
-  }
-  if(tc.entries.length){
-    h += '<div class="sec-title">Расписание преподавателя</div>' + renderWeekChips()
-      + renderScheduleByDays(tc.entries, {showGroup:true, showTeachers:false, hideEmptyDays:true});
-  }
-  return h;
-}
-
-function renderSubjectDetail(subjKey){
-  var sb = DB.subjects[subjKey];
-  if(!sb) return '<div class="empty">Предмет не найден</div>';
-  var rel = subjRelation(subjKey);
-  var h = '<div class="back-bar"><button class="btn" id="backBtn">← Назад</button><div class="title">📚 ' + esc(sb.name) + '</div>'
-    + (rel === "active" ? '<span class="pill mint">МОЙ</span>' : (rel === "archive" ? '<span class="pill arch">БЫЛ У НАС</span>' : '')) + '</div>';
-
-  if(rel){
-    var boxCls = rel === "active" ? "our-box" : "our-box arch-only";
-    h += '<div class="' + boxCls + '"><div class="our-title">' + (rel === "active" ? '★ У вашей группы ' : '🕓 Было у вашей группы ') + esc(CFG.group) + '</div>';
-    if(MY.activeSubj[subjKey]){
-      var tNow = Object.keys(MY.activeSubj[subjKey].teachers);
-      h += '<div class="status-line">Сейчас: ' + (tNow.length ? tNow.map(function(tn){
-        return '<span class="link-tag' + teacherTagClass(tn) + '" data-teacher="' + esc(tn) + '">' + (isCurator(tn) ? '⭐ ' : '👤 ') + esc(tn) + '</span>';
-      }).join(" ") : 'преподаватель не указан') + '</div>';
-    }
-    if(MY.histSubj[subjKey]){
-      var hi = MY.histSubj[subjKey], tHist = Object.keys(hi.t || {});
-      h += '<div class="status-line">' + (rel === "active" ? 'История: ' : 'Вёл: ')
-        + (tHist.length ? tHist.map(function(tn){
-          return '<span class="link-tag arch" data-teacher="' + esc(tn) + '">👤 ' + esc(tn) + (hi.t[tn] ? ' (до ' + fmtDMY(hi.t[tn]) + ')' : '') + '</span>';
-        }).join(" ") : 'преподаватель не указан')
-        + (hi.l ? ('<div class="muted" style="margin-top:4px;">Последняя зафиксированная пара: ' + fmtDMY(hi.l) + '</div>') : '') + '</div>';
-    }
-    h += '</div>';
-  }
-
-  var tAll = Object.keys(Object.assign({}, sb.teachers, sb.histTeachers)).sort(function(a,b){
-    var pa = teacherPriority(a), pb = teacherPriority(b);
-    return pa !== pb ? (pb - pa) : ((sb.teachers[b] || 0) - (sb.teachers[a] || 0) || a.localeCompare(b, "ru"));
-  });
-  h += '<div class="sec-title">Преподаватели по предмету (' + tAll.length + ')</div>';
-  if(!tAll.length) h += '<div class="muted">Преподаватели не указаны в PDF</div>';
-  else tAll.forEach(function(tn){ if(DB.teachers[tn]) h += renderTeacherRow(DB.teachers[tn]); });
-
-  if(sb.exams.length){
-    h += '<div class="sec-title">Экзамены (' + sb.exams.length + ')</div>';
-    sb.exams.forEach(function(ex){ h += renderExamCard(ex); });
-  }
-  if(sb.entries.length){
-    h += '<div class="sec-title">Все пары по предмету</div>' + renderWeekChips()
-      + renderScheduleByDays(sb.entries, {showGroup:true, showTeachers:true, hideEmptyDays:true});
-  } else {
-    h += '<div class="sec-title">Архив групп, у которых был предмет</div><div class="chips">';
-    Object.keys(sb.histGroups).sort().forEach(function(gn){
-      var isMine = CFG.group && gn === CFG.group;
-      h += '<span class="link-tag' + (isMine ? ' arch' : '') + '" data-group="' + esc(gn) + '">👥 ' + esc(gn) + (sb.histGroups[gn] ? ' · ' + fmtDMY(sb.histGroups[gn]) : '') + '</span>';
-    });
-    h += '</div>';
-  }
-  return h;
-}
-
-function renderGroupDetail(gname){
-  var gr = DB.groups[gname];
-  if(!gr) return '<div class="empty">Группа не найдена</div>';
-  var isMine = CFG.group && gr.name === CFG.group;
-  var h = '<div class="back-bar"><button class="btn" id="backBtn">← Назад</button><div class="title">👥 ' + esc(gr.name) + ' · ' + esc(campusInfo(gr.campus).short) + '</div>'
-    + (isMine ? '<span class="pill gold">МОЯ</span>' : '') + '</div>';
-  if(gr.exams.length || gr.examFiles.length){
-    h += '<div class="sec-title">Экзамены группы</div>';
-    gr.exams.forEach(function(ex){ h += renderExamCard(ex); });
-    gr.examFiles.forEach(function(ef){ h += renderExamFileCard(ef); });
-  }
-  if(gr.entries.length){
-    h += '<div class="sec-title">Расписание</div>' + renderWeekChips()
-      + renderScheduleByDays(gr.entries, {showGroup:false, showTeachers:true, hideEmptyDays:false});
-  }
-  var activeKeys = {};
-  gr.entries.forEach(function(e){ if(!e.cancelled) activeKeys[e.subjKey] = true; });
-  var archKeys = Object.keys(gr.histMap || {}).filter(function(sk){ return !activeKeys[sk]; });
-  if(archKeys.length){
-    archKeys.sort(function(a,b){ return (gr.histMap[b].l || "").localeCompare(gr.histMap[a].l || ""); });
-    h += '<div class="past-divider">Архив прошлых предметов (' + archKeys.length + ')</div>';
-    archKeys.forEach(function(sk){
-      var item = gr.histMap[sk], ts = Object.keys(item.t || {});
-      h += '<div class="card clickable' + (isMine ? ' mine-arch' : '') + '" data-open-subj="' + esc(sk) + '">'
-        + '<div class="row"><div class="title">📚 ' + esc(item.n || sk) + '</div><span class="pill arch">до ' + fmtDMY(item.l) + '</span></div>'
-        + '<div class="muted" style="margin-top:4px;">Вёл: ' + esc(ts.join(", ") || "не указан") + '</div></div>';
-    });
-  }
-  return h;
-}
-
-function renderExamCard(ex){
-  var d = parseIso(ex.date);
-  var badge = ex.kind === "consult" ? '<span class="pill blue">КОНСУЛЬТАЦИЯ</span>' : (ex.kind === "pm" ? '<span class="pill coral">ЭКЗАМЕН ПМ</span>' : '<span class="pill gold">ЭКЗАМЕН</span>');
-  var isMine = isMyGroupMatch(ex.group);
-  return '<div class="card' + (isMine ? ' mine' : '') + '"><div class="row"><div class="title">' + fmtDM(d) + (ex.time ? ' · ' + esc(ex.time) : '') + '</div>' + badge + '</div>'
-    + '<div style="margin-top:4px;font-weight:600;">' + esc(ex.title) + '</div><div class="l-meta">'
-    + (isMine ? '<span class="pill gold">МОЯ</span>' : '')
-    + (ex.group ? '<span class="link-tag" data-group="' + esc(ex.group) + '">👥 ' + esc(ex.group) + '</span>' : '')
-    + (ex.rooms ? '<span class="pill gold">каб. ' + esc(ex.rooms) + '</span>' : '')
-    + ((ex._realPlace || ex.place) ? '<span class="pill">' + esc(ex._realPlace || ex.place) + '</span>' : '')
-    + (ex.teachers || []).map(function(tn){
-      return '<span class="link-tag' + teacherTagClass(tn) + '" data-teacher="' + esc(tn) + '">' + (isCurator(tn) ? '⭐ ' : '👤 ') + esc(tn) + '</span>';
-    }).join("") + '</div></div>';
-}
-
-function renderExamFileCard(ef){
-  return '<div class="card"><div class="row"><div><div class="title">📄 ' + esc(ef.title) + '</div>'
-    + '<div class="muted">' + esc(campusInfo(ef.campus).short) + (ef.group_hint ? ' · гр. ' + esc(ef.group_hint) : '') + '</div></div>'
-    + '<a class="btn" href="' + esc(ef.url) + '" target="_blank" rel="noopener">PDF ↗</a></div></div>';
-}
-
-// ─── Основной рендер ───
 function render(){
   renderTabs();
-  var app = document.getElementById("app");
+  var app = document.getElementById("app"), q = STATE.query.trim(), ql = q.toLowerCase(), h = renderAlerts();
   if(!PAYLOAD.all){ app.innerHTML = '<div class="empty">Не удалось загрузить расписание. Проверь интернет и нажми ↻.</div>'; return; }
-  var q = STATE.query.trim(), ql = q.toLowerCase();
-  var h = renderAlerts();
 
   if(STATE.detail){
     if(STATE.detail.type === "teacher") h += renderTeacherDetail(STATE.detail.id);
@@ -1633,24 +1114,18 @@ function render(){
     var my = DB.groups[CFG.group];
     if(!CFG.group){
       h += '<div class="card"><div class="title">Выбери свою группу и куратора</div><div class="muted" style="margin:6px 0 10px;">Площадка и погода привяжутся автоматически, а твои предметы, преподы и куратор будут подсвечиваться.</div>'
-        + '<button class="btn primary" id="openPickerInline">Настроить</button></div>';
+        + '<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn primary" id="openPickerInline">Настроить ⚙️</button><button class="btn" id="openGuideInline">📖 Инструкция</button></div></div>';
     } else if(!my){
-      h += '<div class="empty">Группа ' + esc(CFG.group) + ' не найдена. Выбери другую в ⚙️.</div>';
+      h += '<div class="empty">Группа ' + esc(CFG.group) + ' не найдена. Выбери в ⚙️.</div>';
     } else {
-      h += renderMyHero() + renderWeekChips()
-        + renderScheduleByDays(my.entries, {showGroup:false, showTeachers:true, hideEmptyDays:false});
-      var aKeys = {};
-      my.entries.forEach(function(e){ if(!e.cancelled) aKeys[e.subjKey] = true; });
-      var myArch = Object.keys(my.histMap || {}).filter(function(sk){ return !aKeys[sk]; });
+      h += renderMyHero() + renderWeekChips() + renderScheduleByDays(my.entries, {showGroup:false, showTeachers:true, hideEmptyDays:false});
+      var ak = {}; my.entries.forEach(function(e){ if(!e.cancelled) ak[e.subjKey] = true; });
+      var myArch = Object.keys(my.histMap||{}).filter(function(sk){ return !ak[sk]; }).sort(function(a,b){ return (my.histMap[b].l||"").localeCompare(my.histMap[a].l||""); });
       if(myArch.length && CFG.showArchive){
-        myArch.sort(function(a,b){ return (my.histMap[b].l || "").localeCompare(my.histMap[a].l || ""); });
-        h += '<div class="past-divider">Прошлые предметы группы (архив · ' + myArch.length + ')</div>';
-        myArch.forEach(function(sk){
-          var it = my.histMap[sk], ts = Object.keys(it.t || {});
-          h += '<div class="card clickable mine-arch" data-open-subj="' + esc(sk) + '">'
-            + '<div class="row"><div class="title">📚 ' + esc(it.n || sk) + '</div><span class="pill arch">до ' + fmtDMY(it.l) + '</span></div>'
-            + '<div class="muted" style="margin-top:4px;">Вёл: ' + esc(ts.join(", ") || "не указан") + '</div></div>';
-        });
+        h += '<div class="past-divider">Прошлые предметы группы (архив · ' + myArch.length + ')</div>' + myArch.map(function(sk){
+          var it = my.histMap[sk];
+          return '<div class="card clickable mine-arch" data-open-subj="' + esc(sk) + '"><div class="row"><div class="title">📚 ' + esc(it.n||sk) + '</div><span class="pill arch">до ' + fmtDMY(it.l) + '</span></div><div class="muted" style="margin-top:4px;">Вёл: ' + esc(Object.keys(it.t||{}).join(", ") || "не указан") + '</div></div>';
+        }).join("");
       }
     }
   } else if(STATE.tab === "repl"){
@@ -1658,96 +1133,58 @@ function render(){
   } else if(STATE.tab === "consult"){
     h += renderConsultationsTab(ql);
   } else if(STATE.tab === "teachers"){
-    h += renderCampusChips();
-    if(CFG.group || CFG.curator){
-      h += '<div class="chips"><button class="chip mint' + (STATE.onlyMyTeachers ? ' active' : '') + '" id="myTeachBtn">★ Только наши (с куратором и архивом)</button></div>';
-    }
-    h += renderLegend();
-    var list = Object.keys(DB.teachers).map(function(k){ return DB.teachers[k]; }).filter(function(tc){
-      var prio = teacherPriority(tc.name);
-      if(!CFG.showArchive && tc.isArchive && !prio) return false;
-      if(STATE.onlyMyTeachers && !prio) return false;
+    h += renderCampusChips() + (CFG.group || CFG.curator ? '<div class="chips"><button class="chip mint' + (STATE.onlyMyTeachers ? ' active' : '') + '" id="myTeachBtn">★ Только наши (с куратором и архивом)</button></div>' : '') + renderLegend();
+    var lst = Object.keys(DB.teachers).map(function(k){ return DB.teachers[k]; }).filter(function(tc){
+      var pr = teacherPriority(tc.name);
+      if(!CFG.showArchive && tc.isArchive && !pr) return false;
+      if(STATE.onlyMyTeachers && !pr) return false;
       if(STATE.campus !== "all" && !tc.campuses[STATE.campus]) return false;
       if(!ql) return true;
-      if(tc.name.toLowerCase().indexOf(ql) !== -1) return true;
-      if(tc.fullName && tc.fullName.toLowerCase().indexOf(ql) !== -1) return true;
-      var sAll = Object.keys(tc.subjects).map(function(k){ return tc.subjects[k].toLowerCase(); })
-        .concat(Object.keys(tc.histSubjects).map(function(k){ return tc.histSubjects[k].name.toLowerCase(); })).join(" ");
-      return sAll.indexOf(ql) !== -1;
+      if(tc.name.toLowerCase().indexOf(ql) !== -1 || (tc.fullName && tc.fullName.toLowerCase().indexOf(ql) !== -1)) return true;
+      return Object.keys(tc.subjects).map(function(k){ return tc.subjects[k].toLowerCase(); }).concat(Object.keys(tc.histSubjects).map(function(k){ return tc.histSubjects[k].name.toLowerCase(); })).join(" ").indexOf(ql) !== -1;
     }).sort(function(a,b){
-      var pa = teacherPriority(a.name), pb = teacherPriority(b.name);
-      if(pa !== pb) return pb - pa;
-      var ia = teacherLiveInfo(a), ib = teacherLiveInfo(b);
-      var sa = ia.current ? 2 : (ia.next && ia.next.date === TODAY_ISO ? 1 : 0);
-      var sb = ib.current ? 2 : (ib.next && ib.next.date === TODAY_ISO ? 1 : 0);
-      return sa !== sb ? (sb - sa) : a.name.localeCompare(b.name, "ru");
+      var pa = teacherPriority(a.name), pb = teacherPriority(b.name); if(pa !== pb) return pb - pa;
+      var ia = teacherLiveInfo(a), ib = teacherLiveInfo(b), sa = ia.current?2:(ia.next&&ia.next.date===TODAY_ISO?1:0), sb = ib.current?2:(ib.next&&ib.next.date===TODAY_ISO?1:0);
+      return sa !== sb ? (sb - sa) : a.name.localeCompare(b.name,"ru");
     });
-    if(!list.length) h += '<div class="empty">Преподаватели не найдены</div>';
-    else {
-      h += '<div class="muted" style="margin-bottom:8px;">Найдено: ' + list.length + ' (куратор, ваши и кто сейчас на паре — сверху)</div>';
-      list.slice(0, 120).forEach(function(tc){ h += renderTeacherRow(tc); });
-    }
+    h += lst.length ? ('<div class="muted" style="margin-bottom:8px;">Найдено: ' + lst.length + '</div>' + lst.slice(0, 120).map(renderTeacherRow).join("")) : '<div class="empty">Не найдено</div>';
   } else if(STATE.tab === "subjects"){
-    h += renderCampusChips();
-    if(CFG.group) h += '<div class="chips"><button class="chip arch' + (STATE.onlyMySubjects ? ' active' : '') + '" id="mySubjBtn">★ Только мои (с архивом)</button></div>';
-    h += renderLegend();
-    var sList = Object.keys(DB.subjects).map(function(k){ return DB.subjects[k]; }).filter(function(sb){
-      var rel = subjRelation(sb.key);
-      if(!CFG.showArchive && sb.isArchive && !rel) return false;
-      if(STATE.onlyMySubjects && !rel) return false;
+    h += renderCampusChips() + (CFG.group ? '<div class="chips"><button class="chip arch' + (STATE.onlyMySubjects ? ' active' : '') + '" id="mySubjBtn">★ Только мои (с архивом)</button></div>' : '') + renderLegend();
+    var sl = Object.keys(DB.subjects).map(function(k){ return DB.subjects[k]; }).filter(function(sb){
+      var r = subjRelation(sb.key);
+      if(!CFG.showArchive && sb.isArchive && !r) return false;
+      if(STATE.onlyMySubjects && !r) return false;
       if(STATE.campus !== "all" && !sb.campuses[STATE.campus]) return false;
       return !ql || sb.name.toLowerCase().indexOf(ql) !== -1;
     }).sort(function(a,b){
-      var ra = subjRelation(a.key) === "active" ? 2 : (subjRelation(a.key) === "archive" ? 1 : 0);
-      var rb = subjRelation(b.key) === "active" ? 2 : (subjRelation(b.key) === "archive" ? 1 : 0);
-      return ra !== rb ? (rb - ra) : a.name.localeCompare(b.name, "ru");
+      var ra = subjRelation(a.key)==="active"?2:(subjRelation(a.key)==="archive"?1:0), rb = subjRelation(b.key)==="active"?2:(subjRelation(b.key)==="archive"?1:0);
+      return ra !== rb ? (rb - ra) : a.name.localeCompare(b.name,"ru");
     });
-    if(!sList.length) h += '<div class="empty">Предметы не найдены</div>';
-    else {
-      h += '<div class="muted" style="margin-bottom:8px;">Найдено предметов: ' + sList.length + '</div>';
-      sList.slice(0, 120).forEach(function(sb){ h += renderSubjectRow(sb); });
-    }
+    h += sl.length ? ('<div class="muted" style="margin-bottom:8px;">Найдено: ' + sl.length + '</div>' + sl.slice(0, 120).map(renderSubjectRow).join("")) : '<div class="empty">Не найдено</div>';
   } else if(STATE.tab === "groups"){
     h += renderCampusChips();
-    var gList = Object.keys(DB.groups).map(function(k){ return DB.groups[k]; }).filter(function(gr){
-      if(STATE.campus !== "all" && gr.campus !== STATE.campus) return false;
-      return !ql || gr.name.toLowerCase().indexOf(ql) !== -1;
-    }).sort(function(a,b){
-      if(a.name === CFG.group) return -1;
-      if(b.name === CFG.group) return 1;
-      return a.name.localeCompare(b.name, "ru");
-    });
-    if(!gList.length) h += '<div class="empty">Группы не найдены</div>';
-    else {
-      h += '<div class="muted" style="margin-bottom:8px;">Найдено групп: ' + gList.length + '</div>';
-      gList.forEach(function(gr){ h += renderGroupRow(gr); });
-    }
+    var gl = Object.keys(DB.groups).map(function(k){ return DB.groups[k]; }).filter(function(gr){
+      return (STATE.campus === "all" || gr.campus === STATE.campus) && (!ql || gr.name.toLowerCase().indexOf(ql) !== -1);
+    }).sort(function(a,b){ return a.name === CFG.group ? -1 : (b.name === CFG.group ? 1 : a.name.localeCompare(b.name,"ru")); });
+    h += gl.length ? ('<div class="muted" style="margin-bottom:8px;">Найдено: ' + gl.length + '</div>' + gl.map(renderGroupRow).join("")) : '<div class="empty">Не найдено</div>';
   } else if(STATE.tab === "exams"){
-    h += renderCampusChips();
-    if(CFG.group) h += '<div class="chips"><button class="chip' + (STATE.onlyMyExams ? ' active' : '') + '" id="myExBtn">Только ' + esc(CFG.group) + '</button></div>';
-    var exList = DB.exams.filter(function(ex){
+    h += renderCampusChips() + (CFG.group ? '<div class="chips"><button class="chip' + (STATE.onlyMyExams ? ' active' : '') + '" id="myExBtn">Только ' + esc(CFG.group) + '</button></div>' : '');
+    var exL = DB.exams.filter(function(ex){
       if(STATE.campus !== "all" && (!ex._realCampuses || ex._realCampuses.indexOf(STATE.campus) === -1)) return false;
       if(STATE.onlyMyExams && !isMyGroupMatch(ex.group)) return false;
       return !ql || ((ex.title||"") + " " + (ex.group||"") + " " + (ex.teachers||[]).join(" ")).toLowerCase().indexOf(ql) !== -1;
     });
-    var efList = DB.examFiles.filter(function(ef){
+    var efL = DB.examFiles.filter(function(ef){
       if(STATE.campus !== "all" && ef.campus !== STATE.campus) return false;
       if(STATE.onlyMyExams && !examFileHasGroup(ef, CFG.group)) return false;
       return !ql || ((ef.title||"") + " " + (ef.group_hint||"")).toLowerCase().indexOf(ql) !== -1;
     });
-    if(!exList.length && !efList.length) h += '<div class="empty">Экзаменов не найдено</div>';
+    if(!exL.length && !efL.length) h += '<div class="empty">Экзаменов не найдено</div>';
     else {
-      if(exList.length){
-        h += '<div class="sec-title">Разобранные экзамены (' + exList.length + ')</div>';
-        exList.slice(0, 60).forEach(function(ex){ h += renderExamCard(ex); });
-      }
-      if(efList.length){
-        h += '<div class="sec-title">PDF-файлы экзаменов (' + efList.length + ')</div>';
-        efList.slice(0, 40).forEach(function(ef){ h += renderExamFileCard(ef); });
-      }
+      if(exL.length) h += '<div class="sec-title">Разобранные экзамены (' + exL.length + ')</div>' + exL.slice(0,60).map(renderExamCard).join("");
+      if(efL.length) h += '<div class="sec-title">PDF-файлы экзаменов (' + efL.length + ')</div>' + efL.slice(0,40).map(renderExamFileCard).join("");
     }
   }
-
   app.innerHTML = h;
   bindEvents();
 }
@@ -1757,233 +1194,227 @@ function updateHeader(){
   var ci = campusInfo(CFG.campus || (PAYLOAD.all && PAYLOAD.all.my_campus) || "uch1");
   document.getElementById("siteBtn").href = ci.url;
   var upd = (PAYLOAD.all && PAYLOAD.all.updated) || "";
-  var updTxt = upd ? ("обн. " + new Date(upd).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})) : "кэш";
-  document.getElementById("subMeta").textContent = (CFG.group ? (ci.short + " · ") : "")
-    + Object.keys(DB.teachers).length + " преп. · " + Object.keys(DB.groups).length + " гр. · " + updTxt;
+  var uTxt = upd ? ("обн. " + new Date(upd).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})) : "кэш";
+  document.getElementById("subMeta").textContent = (CFG.group ? (ci.short + " · ") : "") + Object.keys(DB.teachers).length + " преп. · " + Object.keys(DB.groups).length + " гр. · " + uTxt;
 }
 
 function bindEvents(){
-  var back = document.getElementById("backBtn"); if(back) back.onclick = goBack;
-  var inlinePick = document.getElementById("openPickerInline"); if(inlinePick) inlinePick.onclick = openSettings;
-  var myRepl = document.getElementById("myReplBtn"); if(myRepl) myRepl.onclick = function(){ STATE.onlyMyRepl = !STATE.onlyMyRepl; render(); };
-  var myCons = document.getElementById("myConsBtn"); if(myCons) myCons.onclick = function(){ STATE.onlyMyConsult = !STATE.onlyMyConsult; render(); };
-  var myEx = document.getElementById("myExBtn"); if(myEx) myEx.onclick = function(){ STATE.onlyMyExams = !STATE.onlyMyExams; render(); };
-  var myT = document.getElementById("myTeachBtn"); if(myT) myT.onclick = function(){ STATE.onlyMyTeachers = !STATE.onlyMyTeachers; render(); };
-  var myS = document.getElementById("mySubjBtn"); if(myS) myS.onclick = function(){ STATE.onlyMySubjects = !STATE.onlyMySubjects; render(); };
-
+  var b = document.getElementById("backBtn"); if(b) b.onclick = goBack;
+  var ip = document.getElementById("openPickerInline"); if(ip) ip.onclick = openSettings;
+  var gi = document.getElementById("openGuideInline"); if(gi) gi.onclick = function(){ openGuide(); };
+  var mr = document.getElementById("myReplBtn"); if(mr) mr.onclick = function(){ STATE.onlyMyRepl = !STATE.onlyMyRepl; render(); };
+  var mc = document.getElementById("myConsBtn"); if(mc) mc.onclick = function(){ STATE.onlyMyConsult = !STATE.onlyMyConsult; render(); };
+  var me = document.getElementById("myExBtn"); if(me) me.onclick = function(){ STATE.onlyMyExams = !STATE.onlyMyExams; render(); };
+  var mt = document.getElementById("myTeachBtn"); if(mt) mt.onclick = function(){ STATE.onlyMyTeachers = !STATE.onlyMyTeachers; render(); };
+  var ms = document.getElementById("mySubjBtn"); if(ms) ms.onclick = function(){ STATE.onlyMySubjects = !STATE.onlyMySubjects; render(); };
   document.querySelectorAll("[data-campus]").forEach(function(el){ el.onclick = function(){ STATE.campus = this.getAttribute("data-campus"); render(); }; });
   document.querySelectorAll("[data-wk]").forEach(function(el){ el.onclick = function(){ STATE.weekIdx = Number(this.getAttribute("data-wk")); render(); }; });
   document.querySelectorAll("[data-dismiss]").forEach(function(el){ el.onclick = function(){ STATE.dismissedAlerts[this.getAttribute("data-dismiss")] = true; render(); }; });
   document.querySelectorAll("[data-open-teacher],[data-teacher]").forEach(function(el){
-    el.onclick = function(ev){
-      ev.stopPropagation();
-      var key = findTeacherKey(this.getAttribute("data-open-teacher") || this.getAttribute("data-teacher"));
-      if(key) openDetail("teacher", key);
-    };
+    el.onclick = function(ev){ ev.stopPropagation(); var k = findTeacherKey(this.getAttribute("data-open-teacher") || this.getAttribute("data-teacher")); if(k) openDetail("teacher", k); };
   });
   document.querySelectorAll("[data-open-subj],[data-subj]").forEach(function(el){
-    el.onclick = function(ev){
-      ev.stopPropagation();
-      var id = this.getAttribute("data-open-subj") || this.getAttribute("data-subj");
-      if(id && DB.subjects[id]) openDetail("subject", id);
-    };
+    el.onclick = function(ev){ ev.stopPropagation(); var id = this.getAttribute("data-open-subj") || this.getAttribute("data-subj"); if(id && DB.subjects[id]) openDetail("subject", id); };
   });
   document.querySelectorAll("[data-open-group],[data-group]").forEach(function(el){
-    el.onclick = function(ev){
-      ev.stopPropagation();
-      var id = this.getAttribute("data-open-group") || this.getAttribute("data-group");
-      var key = DB.groups[id] ? id : findGroupKey(id, "");
-      if(key) openDetail("group", key);
-    };
+    el.onclick = function(ev){ ev.stopPropagation(); var id = this.getAttribute("data-open-group") || this.getAttribute("data-group"); var k = DB.groups[id] ? id : findGroupKey(id, ""); if(k) openDetail("group", k); };
   });
 }
 
-// ─── Модальное окно настроек (без сброса фокуса при вводе) ───
+
+function renderGuideContent(tab){
+  var b = document.getElementById("guideBody");
+  if(!b) return;
+  var tabs = [["android","🤖 Android"],["ios","🍏 iPhone"],["web","🌐 Сайт и фишки"]];
+  var h = '<div class="chips" id="guideTabs">' + tabs.map(function(it){
+    return '<button class="chip' + (tab === it[0] ? ' active' : '') + '" data-gtab="' + it[0] + '">' + it[1] + '</button>';
+  }).join("") + '</div>';
+
+  if(tab === "android"){
+    h += '<div class="guide-sec"><h4>1. Первая настройка</h4><ol>'
+      + '<li>Открой <b>⚙️ Настройки</b>, выбери свою <b>группу</b> — площадка и погода привяжутся автоматически.</li>'
+      + '<li>По желанию укажи <b>куратора</b> (он закрепится сверху), <b>подгруппу</b> и время дороги до каждой из 4 площадок.</li>'
+      + '<li>Включи тумблер <b>«Пуш-уведомления о заменах»</b> и разреши приложению отправку уведомлений.</li>'
+      + '</ol></div>'
+      + '<div class="guide-sec"><h4>2. Как поставить 4 виджета (цифры 1–4 вводить НЕ надо)</h4><ol>'
+      + '<li>Зажми пустое место на рабочем столе → <b>Виджеты</b> → найди <b>Расписание КАП</b>.</li>'
+      + '<li>Там уже готовы 4 отдельных виджета:<ul>'
+      + '<li><b>Сейчас и следующая</b> — текущая/следующая пара, выход из дома и погода</li>'
+      + '<li><b>Пары сегодня</b> — список всех пар дня + превью завтра</li>'
+      + '<li><b>Текущая неделя</b> — сетка Пн–Сб</li>'
+      + '<li><b>След. неделя</b> — сетка на следующую неделю</li></ul></li>'
+      + '<li>Вытащи нужные на экран и потяни за рамку под удобный размер.</li>'
+      + '</ol></div>'
+      + '<div class="guide-sec"><h4>3. Как сделать 4 страницы свайпом (стопку)</h4><ul>'
+      + '<li><b>Samsung (One UI):</b> перетащи один виджет поверх другого (или зажми → <i>Создать стопку</i>) и добавь остальные три.</li>'
+      + '<li><b>Xiaomi / Redmi / Poco / Pixel и др.:</b> стандартный лаунчер не клеит стопки — просто поставь 4 виджета на соседние экраны рабочего стола и листай влево/вправо.</li>'
+      + '</ul></div>'
+      + '<div class="guide-sec"><h4>4. Чтобы пуши о заменах не засыпали</h4><ul>'
+      + '<li>Зайди в <i>Настройки телефона → Приложения → Расписание КАП → Питание / Батарея</i> и выбери <b>Без ограничений</b> (плюс <i>Автозапуск</i> на Xiaomi).</li>'
+      + '</ul></div>';
+  } else if(tab === "ios"){
+    h += '<div class="guide-sec"><h4>1. Первая настройка</h4><ol>'
+      + '<li>Установи бесплатный <b>Scriptable</b> из App Store и импортируй файл <code>Расписание.scriptable</code>.</li>'
+      + '<li>Запусти скрипт один раз → в <b>⚙️</b> выбери <b>группу</b>, <b>куратора</b>, <b>подгруппу</b> и минуты до 4 площадок → <b>Сохранить</b>.</li>'
+      + '</ol></div>'
+      + '<div class="guide-sec"><h4>2. Как собрать стопку из 4 виджетов</h4><ol>'
+      + '<li>Зажми пустое место на рабочем столе → <b>+</b> сверху → <b>Scriptable</b> → выбери размер (лучше <b>Большой</b> или <b>Средний</b>) → <b>Добавить виджет</b>.</li>'
+      + '<li>Зажми виджет → <b>Изменить виджет</b> и заполни:<ul>'
+      + '<li><b>Script:</b> <code>Расписание</code></li>'
+      + '<li><b>When Interacting:</b> <code>Run Script</code> (по тапу откроется поиск)</li>'
+      + '<li><b>Parameter:</b> <code>1</code> (или оставь пустым)</li></ul></li>'
+      + '<li>Добавь ещё 3 таких же виджета, меняя только <b>Parameter</b>:<ul>'
+      + '<li><code>1</code> — сейчас + следующая + выход и погода</li>'
+      + '<li><code>2</code> — все пары сегодня списком</li>'
+      + '<li><code>3</code> — текущая неделя Пн–Сб</li>'
+      + '<li><code>4</code> — следующая неделя Пн–Сб</li></ul></li>'
+      + '<li>Перетащи виджеты <b>друг на друга</b> — iOS склеит их в стопку, которую можно листать вверх-вниз.</li>'
+      + '</ol></div>'
+      + '<div class="guide-sec"><h4>3. Экран блокировки</h4><ul>'
+      + '<li>В настройках экрана блокировки тоже можно добавить мини-виджет <b>Scriptable → Расписание</b> (показывает ближайшую пару и таймер).</li>'
+      + '</ul></div>';
+  } else {
+    h += '<div class="guide-sec"><h4>🌐 Веб-версия (ПК и любой телефон)</h4><ul>'
+      + '<li>Адрес сайта: <code>https://rolekser.github.io/kap---schedule/</code></li>'
+      + '<li>Удобно открывать на компьютере или поставить на телефон без APK/Scriptable: <b>Android (Chrome)</b> → <code>⋮</code> → <i>Добавить на главный экран</i>; <b>iPhone (Safari)</b> → <i>Поделиться</i> → <i>На экран «Домой»</i>.</li>'
+      + '</ul></div>'
+      + '<div class="guide-sec"><h4>🎨 Что значат цвета</h4><ul>'
+      + '<li><b style="color:var(--cur);">Оранжевый (⭐)</b> — твой куратор (всегда закреплён сверху и на вкладке «Моё»).</li>'
+      + '<li><b style="color:var(--mint);">Зелёный</b> — предметы и преподы твоей группы в текущем расписании.</li>'
+      + '<li><b style="color:var(--arch);">Фиолетовый</b> — <b>архив</b>: предметы и преподы, которые вели у вас раньше (даже если PDF уже удалили с сайта).</li>'
+      + '</ul></div>'
+      + '<div class="guide-sec"><h4>🔍 Полезные фишки</h4><ul>'
+      + '<li>Нажми на любого <b>препода</b> — покажет, где он <b>прямо сейчас</b>, его ближайшую пару, <b>свободные окна</b> и график <b>консультаций</b>.</li>'
+      + '<li>Нажми на <b>предмет</b> — покажет всех преподов по нему (ваши — сверху, включая архив).</li>'
+      + '<li>Кабинеты на Уч. 1/5 и Уч. 3 сами определяют реальный корпус и этаж.</li>'
+      + '</ul></div>';
+  }
+
+  b.innerHTML = h;
+  b.querySelectorAll("[data-gtab]").forEach(function(el){
+    el.onclick = function(){ renderGuideContent(this.getAttribute("data-gtab")); };
+  });
+}
+function defaultGuideTab(){
+  if(typeof hasAndroid === "function" && hasAndroid()) return "android";
+  var ua = (navigator.userAgent || "").toLowerCase();
+  if(ua.indexOf("android") !== -1) return "android";
+  if(ua.indexOf("iphone") !== -1 || ua.indexOf("ipad") !== -1) return "ios";
+  return "web";
+}
+function openGuide(tab){
+  document.getElementById("guideModal").classList.add("open");
+  renderGuideContent(tab || defaultGuideTab());
+}
+function closeGuide(){
+  document.getElementById("guideModal").classList.remove("open");
+}
+
+
+// ─── Модальное окно настроек ───
 function getIndexGroups(){
   if(PAYLOAD.index && PAYLOAD.index.groups && PAYLOAD.index.groups.length) return PAYLOAD.index.groups;
-  return Object.keys(DB.groups).sort().map(function(gn){
-    return {name:gn, slug:DB.slugByGroup[gn] || "", campus:DB.groups[gn].campus || "uch1"};
-  });
+  return Object.keys(DB.groups).sort().map(function(gn){ return {name:gn, slug:DB.slugByGroup[gn] || "", campus:DB.groups[gn].campus || "uch1"}; });
 }
-
-function teachersForDraftGroup(gname){
-  var map = {};
-  var gr = gname ? DB.groups[gname] : null;
-  if(!gr) return map;
-  gr.entries.forEach(function(e){ (e.teachers || []).forEach(function(t){ map[t] = true; }); });
-  Object.keys(gr.histMap || {}).forEach(function(sk){
-    Object.keys((gr.histMap[sk] && gr.histMap[sk].t) || {}).forEach(function(t){ map[normTeacher(t)] = true; });
-  });
-  return map;
+function teachersForDraftGroup(gn){
+  var m = {}, gr = gn ? DB.groups[gn] : null; if(!gr) return m;
+  gr.entries.forEach(function(e){ (e.teachers||[]).forEach(function(t){ m[t] = true; }); });
+  Object.keys(gr.histMap||{}).forEach(function(sk){ Object.keys((gr.histMap[sk] && gr.histMap[sk].t)||{}).forEach(function(t){ m[normTeacher(t)] = true; }); });
+  return m;
 }
-
 function updateModalGroupList(){
   var d = STATE.modalDraft, groups = getIndexGroups(), ql = STATE.modalGroupQuery.trim().toLowerCase();
-  var filtered = groups.filter(function(g){
-    if(STATE.modalCampus !== "all" && g.campus !== STATE.modalCampus) return false;
-    return !ql || g.name.toLowerCase().indexOf(ql) !== -1;
-  });
-  var box = document.getElementById("mGroupList");
-  if(!box) return;
-  box.innerHTML = filtered.length ? filtered.map(function(g){
-    return '<div class="grp-opt' + (d.group === g.name ? ' sel' : '') + '" data-mgrp="' + esc(g.name) + '" data-mcid="' + esc(g.campus) + '" data-mslug="' + esc(g.slug || "") + '">'
-      + '<span>' + esc(g.name) + '</span><span class="pill">' + esc(campusInfo(g.campus).short) + '</span></div>';
+  var flt = groups.filter(function(g){ return (STATE.modalCampus === "all" || g.campus === STATE.modalCampus) && (!ql || g.name.toLowerCase().indexOf(ql) !== -1); });
+  var box = document.getElementById("mGroupList"); if(!box) return;
+  box.innerHTML = flt.length ? flt.map(function(g){
+    return '<div class="grp-opt' + (d.group === g.name ? ' sel' : '') + '" data-mgrp="' + esc(g.name) + '" data-mcid="' + esc(g.campus) + '" data-mslug="' + esc(g.slug||"") + '"><span>' + esc(g.name) + '</span><span class="pill">' + esc(campusInfo(g.campus).short) + '</span></div>';
   }).join("") : '<div class="muted" style="padding:10px;text-align:center;">Ничего не найдено</div>';
-
   box.querySelectorAll("[data-mgrp]").forEach(function(el){
-    el.onclick = function(){
-      d.group = this.getAttribute("data-mgrp");
-      d.campus = this.getAttribute("data-mcid");
-      d.slug = this.getAttribute("data-mslug") || DB.slugByGroup[d.group] || "";
-      updateModalGroupList();
-      updateModalCuratorList();
-    };
+    el.onclick = function(){ d.group = this.getAttribute("data-mgrp"); d.campus = this.getAttribute("data-mcid"); d.slug = this.getAttribute("data-mslug") || DB.slugByGroup[d.group] || ""; updateModalGroupList(); updateModalCuratorList(); };
   });
-
-  var sel = document.getElementById("mGroupSel");
   var selObj = groups.find(function(g){ return g.name === d.group; });
-  sel.innerHTML = selObj
-    ? ('<span>Выбрана: <b style="color:var(--gold);">' + esc(selObj.name) + '</b> · ' + esc(campusInfo(selObj.campus).name) + '</span>')
-    : '<span>Группа не выбрана</span>';
+  document.getElementById("mGroupSel").innerHTML = selObj ? ('<span>Выбрана: <b style="color:var(--gold);">' + esc(selObj.name) + '</b> · ' + esc(campusInfo(selObj.campus).name) + '</span>') : '<span>Группа не выбрана</span>';
 }
-
 function updateModalCuratorList(){
-  var d = STATE.modalDraft, ql = STATE.modalCurQuery.trim().toLowerCase();
-  var grpTeachers = teachersForDraftGroup(d.group);
+  var d = STATE.modalDraft, ql = STATE.modalCurQuery.trim().toLowerCase(), gt = teachersForDraftGroup(d.group);
   var allT = Object.keys(DB.teachers).map(function(k){ return DB.teachers[k]; }).filter(function(tc){
-    if(!ql) return true;
-    return tc.name.toLowerCase().indexOf(ql) !== -1 || (tc.fullName && tc.fullName.toLowerCase().indexOf(ql) !== -1);
+    return !ql || tc.name.toLowerCase().indexOf(ql) !== -1 || (tc.fullName && tc.fullName.toLowerCase().indexOf(ql) !== -1);
   }).sort(function(a,b){
-    if(a.name === d.curator) return -1;
-    if(b.name === d.curator) return 1;
-    var ga = grpTeachers[a.name] ? 1 : 0, gb = grpTeachers[b.name] ? 1 : 0;
-    if(ga !== gb) return gb - ga;
-    return a.name.localeCompare(b.name, "ru");
+    if(a.name === d.curator) return -1; if(b.name === d.curator) return 1;
+    var ga = gt[a.name]?1:0, gb = gt[b.name]?1:0; return ga !== gb ? (gb - ga) : a.name.localeCompare(b.name,"ru");
   });
-
-  var box = document.getElementById("mCurList");
-  if(!box) return;
+  var box = document.getElementById("mCurList"); if(!box) return;
   box.innerHTML = allT.length ? allT.slice(0, 60).map(function(tc){
-    var isSel = d.curator === tc.name;
-    var tag = grpTeachers[tc.name] ? '<span class="pill mint">ваша гр.</span>'
-      : '<span class="pill">' + esc(Object.keys(tc.campuses).map(function(c){ return campusInfo(c).short; }).slice(0,2).join(" · ")) + '</span>';
-    return '<div class="grp-opt' + (isSel ? ' sel-cur' : '') + '" data-mcur="' + esc(tc.name) + '">'
-      + '<span>' + (isSel ? '⭐ ' : '') + esc(tc.name) + (tc.fullName && tc.fullName !== tc.name ? (' <span class="muted" style="font-size:11px;">(' + esc(tc.fullName.split(" ").slice(1).join(" ")) + ')</span>') : '') + '</span>' + tag + '</div>';
+    var isS = d.curator === tc.name;
+    var tag = gt[tc.name] ? '<span class="pill mint">ваша гр.</span>' : '<span class="pill">' + esc(Object.keys(tc.campuses).map(function(c){ return campusInfo(c).short; }).slice(0,2).join(" · ")) + '</span>';
+    return '<div class="grp-opt' + (isS ? ' sel-cur' : '') + '" data-mcur="' + esc(tc.name) + '"><span>' + (isS ? '⭐ ' : '') + esc(tc.name) + (tc.fullName && tc.fullName !== tc.name ? (' <span class="muted" style="font-size:11px;">(' + esc(tc.fullName.split(" ").slice(1).join(" ")) + ')</span>') : '') + '</span>' + tag + '</div>';
   }).join("") : '<div class="muted" style="padding:10px;text-align:center;">Преподаватель не найден</div>';
-
   box.querySelectorAll("[data-mcur]").forEach(function(el){
-    el.onclick = function(){
-      var v = this.getAttribute("data-mcur");
-      d.curator = (d.curator === v) ? "" : v;
-      updateModalCuratorList();
-    };
+    el.onclick = function(){ var v = this.getAttribute("data-mcur"); d.curator = (d.curator === v) ? "" : v; updateModalCuratorList(); };
   });
-
-  var sel = document.getElementById("mCurSel");
-  sel.innerHTML = d.curator
+  document.getElementById("mCurSel").innerHTML = d.curator
     ? ('<span>Куратор: <b style="color:var(--cur);">⭐ ' + esc(d.curator) + '</b></span><button class="btn" id="mClearCur" style="padding:3px 8px;font-size:11px;">Убрать ✕</button>')
     : '<span>Куратор не выбран (по желанию)</span>';
-  var clr = document.getElementById("mClearCur");
-  if(clr) clr.onclick = function(){ d.curator = ""; updateModalCuratorList(); };
+  var cc = document.getElementById("mClearCur"); if(cc) cc.onclick = function(){ d.curator = ""; updateModalCuratorList(); };
 }
-
 function openSettings(){
-  STATE.modalDraft = Object.assign({}, CFG);
-  STATE.modalCampus = "all";
-  STATE.modalGroupQuery = "";
-  STATE.modalCurQuery = "";
-  STATE.showSettings = true;
+  STATE.modalDraft = Object.assign({}, CFG); STATE.modalCampus = "all"; STATE.modalGroupQuery = ""; STATE.modalCurQuery = ""; STATE.showSettings = true;
   document.getElementById("settingsModal").classList.add("open");
   document.getElementById("modalCancelBtn").style.display = CFG.group ? "" : "none";
   document.getElementById("modalCloseBtn").style.display = CFG.group ? "" : "none";
-
-  var d = STATE.modalDraft;
-  var body = document.getElementById("modalBody");
+  var d = STATE.modalDraft, body = document.getElementById("modalBody");
   body.innerHTML = ''
+    + '<div class="guide-banner" id="openGuideFromModal"><div><b>📖 Инструкция: виджеты, стопки и пуши</b><div class="muted" style="font-size:11.5px;">Полный гайд для Android, iPhone и сайта</div></div><span class="pill gold">Открыть →</span></div>'
     + '<div class="field-label">Группа (площадка привяжется сама)</div>'
-    + '<div class="chips" id="mCampusChips">' + [["all","Все"],["uch1","Уч. 1/5"],["uch3","Уч. 3"],["kamen","Камень"],["baskov","Басков"]].map(function(it){
-        return '<button class="chip' + (STATE.modalCampus === it[0] ? ' active' : '') + '" data-mcampus="' + it[0] + '">' + it[1] + '</button>';
-      }).join("") + '</div>'
+    + '<div class="chips">' + [["all","Все"],["uch1","Уч. 1/5"],["uch3","Уч. 3"],["kamen","Камень"],["baskov","Басков"]].map(function(it){ return '<button class="chip' + (STATE.modalCampus === it[0] ? ' active' : '') + '" data-mcampus="' + it[0] + '">' + it[1] + '</button>'; }).join("") + '</div>'
     + '<input class="search" id="mGroupSearch" type="search" placeholder="Найти группу (напр. 83, 121, 101)…" style="margin-bottom:8px;padding-left:12px;">'
-    + '<div class="grp-list" id="mGroupList"></div>'
-    + '<div class="sel-summary" id="mGroupSel"></div>'
-
+    + '<div class="grp-list" id="mGroupList"></div><div class="sel-summary" id="mGroupSel"></div>'
     + '<div class="field-label">Куратор группы (отдельная подсветка ⭐)</div>'
     + '<input class="search" id="mCurSearch" type="search" placeholder="Найти куратора по фамилии или имени…" style="margin-bottom:8px;padding-left:12px;">'
-    + '<div class="grp-list" id="mCurList"></div>'
-    + '<div class="sel-summary" id="mCurSel"></div>'
-
-    + '<div class="field-label">Подгруппа</div><div class="seg" id="mSubSeg">'
-    + [[0,"Обе"],[1,"1-я"],[2,"2-я"]].map(function(it){
-        return '<button data-msub="' + it[0] + '" class="' + (+d.subgroup === it[0] ? 'active' : '') + '">' + it[1] + '</button>';
-      }).join("") + '</div>'
-
-    + '<div class="field-label">Минут до площадок (для «выходи в …»)</div>'
-    + '<div class="num-grid">'
-    + '<div class="num-item"><label>Учительская 1/5</label><input type="number" min="0" max="180" id="mTrUch1" value="' + (+d.travelUch1 || 0) + '"></div>'
-    + '<div class="num-item"><label>Учительская 3</label><input type="number" min="0" max="180" id="mTrUch3" value="' + (+d.travelUch3 || 0) + '"></div>'
-    + '<div class="num-item"><label>Каменноостровский</label><input type="number" min="0" max="180" id="mTrKamen" value="' + (+d.travelKamen || 0) + '"></div>'
-    + '<div class="num-item"><label>Басков</label><input type="number" min="0" max="180" id="mTrBaskov" value="' + (+d.travelBaskov || 0) + '"></div>'
-    + '</div>'
-
+    + '<div class="grp-list" id="mCurList"></div><div class="sel-summary" id="mCurSel"></div>'
+    + '<div class="field-label">Подгруппа</div><div class="seg">' + [[0,"Обе"],[1,"1-я"],[2,"2-я"]].map(function(it){ return '<button data-msub="' + it[0] + '" class="' + (+d.subgroup === it[0] ? 'active' : '') + '">' + it[1] + '</button>'; }).join("") + '</div>'
+    + '<div class="field-label">Минут до площадок (для «выходи в …»)</div><div class="num-grid">'
+    + '<div class="num-item"><label>Учительская 1/5</label><input type="number" min="0" max="180" id="mTrUch1" value="' + (+d.travelUch1||0) + '"></div>'
+    + '<div class="num-item"><label>Учительская 3</label><input type="number" min="0" max="180" id="mTrUch3" value="' + (+d.travelUch3||0) + '"></div>'
+    + '<div class="num-item"><label>Каменноостровский</label><input type="number" min="0" max="180" id="mTrKamen" value="' + (+d.travelKamen||0) + '"></div>'
+    + '<div class="num-item"><label>Басков</label><input type="number" min="0" max="180" id="mTrBaskov" value="' + (+d.travelBaskov||0) + '"></div></div>'
     + '<label class="toggle-row"><span>Показывать архив (прошлые предметы/преподы)</span><input type="checkbox" id="mArch"' + (d.showArchive ? ' checked' : '') + '></label>'
     + (hasAndroid() ? '<label class="toggle-row"><span>Пуш-уведомления о заменах</span><input type="checkbox" id="mPush"' + (d.pushEnabled ? ' checked' : '') + '></label>' : '');
 
+  document.getElementById("openGuideFromModal").onclick = function(){ openGuide(); };
   body.querySelectorAll("[data-mcampus]").forEach(function(el){
-    el.onclick = function(){
-      STATE.modalCampus = this.getAttribute("data-mcampus");
-      body.querySelectorAll("[data-mcampus]").forEach(function(b){ b.classList.toggle("active", b.getAttribute("data-mcampus") === STATE.modalCampus); });
-      updateModalGroupList();
-    };
+    el.onclick = function(){ STATE.modalCampus = this.getAttribute("data-mcampus"); body.querySelectorAll("[data-mcampus]").forEach(function(b){ b.classList.toggle("active", b.getAttribute("data-mcampus") === STATE.modalCampus); }); updateModalGroupList(); };
   });
   body.querySelectorAll("[data-msub]").forEach(function(el){
-    el.onclick = function(){
-      d.subgroup = Number(this.getAttribute("data-msub"));
-      body.querySelectorAll("[data-msub]").forEach(function(b){ b.classList.toggle("active", Number(b.getAttribute("data-msub")) === d.subgroup); });
-    };
+    el.onclick = function(){ d.subgroup = Number(this.getAttribute("data-msub")); body.querySelectorAll("[data-msub]").forEach(function(b){ b.classList.toggle("active", Number(b.getAttribute("data-msub")) === d.subgroup); }); };
   });
   document.getElementById("mGroupSearch").oninput = function(){ STATE.modalGroupQuery = this.value; updateModalGroupList(); };
   document.getElementById("mCurSearch").oninput = function(){ STATE.modalCurQuery = this.value; updateModalCuratorList(); };
-
-  updateModalGroupList();
-  updateModalCuratorList();
+  updateModalGroupList(); updateModalCuratorList();
 }
-function closeSettings(){
-  STATE.showSettings = false;
-  document.getElementById("settingsModal").classList.remove("open");
-}
+function closeSettings(){ STATE.showSettings = false; document.getElementById("settingsModal").classList.remove("open"); }
 
-// ─── Старт и обновление ───
 function refreshAll(isManual){
-  var btn = document.getElementById("refreshBtn");
-  btn.classList.add("spin");
+  var btn = document.getElementById("refreshBtn"); btn.classList.add("spin");
   return Promise.all([
     fetchJsonPair("all_schedule.json", "kap_all_cache_v1"),
     fetchJsonPair("groups_index.json", "kap_idx_cache_v1")
   ]).then(function(res){
-    PAYLOAD.all = res[0].data;
-    PAYLOAD.index = res[1].data;
-    NOW = new Date();
-    TODAY = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate());
-    TODAY_ISO = toIso(TODAY);
-    TMRW_ISO = toIso(addDays(TODAY, 1));
-    buildIndex();
-    computeMyHighlights();
-    updateHeader();
-    render();
+    PAYLOAD.all = res[0].data; PAYLOAD.index = res[1].data;
+    NOW = new Date(); TODAY = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate());
+    TODAY_ISO = toIso(TODAY); TMRW_ISO = toIso(addDays(TODAY, 1));
+    buildIndex(); computeMyHighlights(); updateHeader(); render();
     if(CFG.group){
-      loadWeatherForCampus(CFG.campus).then(function(w){
-        PAYLOAD.weather = w;
-        if(STATE.tab === "my" && !STATE.detail) render();
-      });
-    } else if(!STATE.showSettings && PAYLOAD.all){
-      openSettings();
-    }
+      loadWeatherForCampus(CFG.campus).then(function(w){ PAYLOAD.weather = w; if(STATE.tab === "my" && !STATE.detail) render(); });
+    } else if(!STATE.showSettings && PAYLOAD.all){ openSettings(); }
     if(isManual) showToast(res[0].stale ? "Показан кэш (нет сети)" : "Расписание обновлено");
   }).finally(function(){ btn.classList.remove("spin"); });
 }
 
 document.getElementById("refreshBtn").onclick = function(){ refreshAll(true); };
+document.getElementById("helpBtn").onclick = function(){ openGuide(); };
+document.getElementById("guideCloseBtn").onclick = closeGuide;
+document.getElementById("guideOkBtn").onclick = closeGuide;
 document.getElementById("settingsBtn").onclick = openSettings;
 document.getElementById("modalCloseBtn").onclick = closeSettings;
 document.getElementById("modalCancelBtn").onclick = closeSettings;
@@ -1995,48 +1426,23 @@ document.getElementById("modalSaveBtn").onclick = function(){
   d.travelKamen = Number(document.getElementById("mTrKamen").value) || 0;
   d.travelBaskov = Number(document.getElementById("mTrBaskov").value) || 0;
   d.showArchive = document.getElementById("mArch").checked;
-  var mp = document.getElementById("mPush");
-  if(mp) d.pushEnabled = mp.checked;
-
-  CFG = Object.assign({}, d);
-  saveCfg(CFG);
-  computeMyHighlights();
-  updateHeader();
-  closeSettings();
-  STATE.detail = null;
-  STATE.tab = "my";
-  render();
-  loadWeatherForCampus(CFG.campus).then(function(w){
-    PAYLOAD.weather = w;
-    if(STATE.tab === "my" && !STATE.detail) render();
-  });
+  var mp = document.getElementById("mPush"); if(mp) d.pushEnabled = mp.checked;
+  CFG = Object.assign({}, d); saveCfg(CFG); computeMyHighlights(); updateHeader(); closeSettings();
+  STATE.detail = null; STATE.tab = "my"; render();
+  loadWeatherForCampus(CFG.campus).then(function(w){ PAYLOAD.weather = w; if(STATE.tab === "my" && !STATE.detail) render(); });
   showToast("Сохранено: " + CFG.group);
 };
 
-var sInput = document.getElementById("searchInput");
-var cBtn = document.getElementById("clearBtn");
-sInput.oninput = function(){
-  STATE.query = this.value;
-  STATE.detail = null;
-  cBtn.style.display = this.value ? "flex" : "none";
-  render();
-};
-cBtn.onclick = function(){
-  sInput.value = "";
-  STATE.query = "";
-  cBtn.style.display = "none";
-  render();
-};
+var sInput = document.getElementById("searchInput"), cBtn = document.getElementById("clearBtn");
+sInput.oninput = function(){ STATE.query = this.value; STATE.detail = null; cBtn.style.display = this.value ? "flex" : "none"; render(); };
+cBtn.onclick = function(){ sInput.value = ""; STATE.query = ""; cBtn.style.display = "none"; render(); };
 
 if("serviceWorker" in navigator && /^https?:/i.test(location.protocol) && !hasAndroid()){
   navigator.serviceWorker.register("./sw.js").catch(function(){});
 }
-
 setInterval(function(){
   NOW = new Date();
-  if(!STATE.showSettings && STATE.tab === "my" && !STATE.detail && !STATE.query && document.activeElement !== sInput){
-    render();
-  }
+  if(!STATE.showSettings && STATE.tab === "my" && !STATE.detail && !STATE.query && document.activeElement !== sInput) render();
 }, 60000);
 
 refreshAll(false);

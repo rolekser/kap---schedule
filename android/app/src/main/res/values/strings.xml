@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Расписание КАП</string>
+    <string name="widget_card1">КАП: Сейчас и следующая</string>
+    <string name="widget_day">КАП: Пары сегодня</string>
+    <string name="widget_week">КАП: Текущая неделя</string>
+    <string name="widget_nextweek">КАП: След. неделя</string>
+</resources>

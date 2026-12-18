@@ -1,0 +1,19 @@
+{
+  "name": "Расписание КАП",
+  "short_name": "КАП",
+  "description": "Расписание, замены, преподы, экзамены и архив всех площадок КАП",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0d111a",
+  "theme_color": "#0d111a",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

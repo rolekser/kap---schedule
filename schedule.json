@@ -1,5 +1,6 @@
 {
  "group": "12 83-24",
+ "slug": "12_83-24",
  "campus": "uch1",
  "weeks": [
   {
@@ -925,8 +926,6 @@
  "room_changes": [],
  "exams": [],
  "exam_files": [],
- "watched_seen": {
-  "uch3:exam_files": "2026-12-07"
- },
- "updated": "2026-12-18T14:48:14Z"
+ "watched_seen": {},
+ "updated": "2026-12-18T16:10:33Z"
 }

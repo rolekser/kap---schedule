@@ -3,7 +3,7 @@
 """
 Собирает:
   - schedule.json       — лёгкий файл для твоей группы (совместимость + пуши в Telegram)
-  - all_schedule.json   — полная база всех 4 площадок КАП (текущая + следующая неделя + архив истории)
+  - all_schedule.json   — база всех 4 площадок КАП (текущая + след. неделя, замены, экзамены, консультации, архив)
   - groups_index.json   — список всех групп и площадок (для выбора в iOS / Android / Web)
   - history.json        — вечный архив связок «группа -> предметы -> преподы»
   - groups/<slug>.json  — лёгкий индивидуальный файл для каждой группы (для виджетов и пушей)
@@ -29,18 +29,19 @@ OUT_ALL_FILE = os.environ.get("KAP_ALL_OUT", "all_schedule.json")
 OUT_INDEX_FILE = os.environ.get("KAP_INDEX_OUT", "groups_index.json")
 OUT_HISTORY_FILE = os.environ.get("KAP_HISTORY_OUT", "history.json")
 GROUPS_DIR = os.environ.get("KAP_GROUPS_DIR", "groups")
+TIMETABLES_PAGE = "https://spbkap.ru/students/timetables"
+CONSULTATIONS_FALLBACK_PAGE = "https://spbkap.ru/students/schedule/consultations"
 DEBUG = "--debug" in sys.argv
 TEST_TG = "--test-tg" in sys.argv
 TG_TOKEN = os.environ.get("TG_BOT_TOKEN", "").strip()
 TG_CHAT_ID = os.environ.get("TG_CHAT_ID", "").strip()
 HEADERS = {"User-Agent": "Mozilla/5.0 (kap-schedule-widget)"}
 
-# ─── Наблюдатель за недостающими разделами (поставь False, чтобы убрать плашку) ───
+# ─── Наблюдатель за недостающими разделами (поставь False, чтобы убрать полностью) ───
 WATCH_NEW_SECTIONS = os.environ.get("WATCH_NEW_SECTIONS", "1") == "1"
 WATCH_TARGETS = {
     "uch3": {
         "repl": "Учительская 3 — появились «Замены преподавателей»",
-        "exam_files": "Учительская 3 — появилось «Расписание экзаменов по группам»",
     },
     "baskov": {
         "repl": "Басков — появились «Замены преподавателей»",
@@ -100,6 +101,7 @@ GROUP_FULL_RE = re.compile(r"\b\d{2}\s+\d{1,3}[А-ЯЁа-яё]{0,2}-\d{2}[А-Я�
 TEACHER_RE = re.compile(
     r"[А-ЯЁ][а-яё]{2,}(?:-[А-ЯЁ][а-яё]+)?\s*[А-ЯЁ]\.\s?[А-ЯЁ](?:\.|(?=\s|$|[,;]))"
 )
+DATE_ISO_RE = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
 DATE_FULL_RE = re.compile(r"(?<!\d)(\d{1,2})\.(\d{2})\.(\d{4})(?!\d)")
 DATE_2Y_RE = re.compile(r"(?<!\d)(\d{1,2})\.(\d{2})\.(\d{2})(?!\d)")
 DATE_SHORT_RE = re.compile(r"(?<!\d)(\d{1,2})\.(\d{2})(?!\.\d|\d)")
@@ -263,6 +265,22 @@ def norm_teacher(name):
     return s
 
 
+def fio_to_short(fio):
+    """'Гераськин Андрей Николаевич' -> 'Гераськин А.Н.'"""
+    s = " ".join(str(fio or "").split()).strip(" ,;")
+    if not s:
+        return ""
+    m = TEACHER_RE.search(s)
+    if m:
+        return norm_teacher(m.group(0))
+    parts = s.split()
+    if len(parts) >= 3 and re.match(r"^[А-ЯЁа-яё\-]+$", parts[0]):
+        return f"{parts[0]} {parts[1][0].upper()}.{parts[2][0].upper()}."
+    if len(parts) == 2 and re.match(r"^[А-ЯЁа-яё\-]+$", parts[0]):
+        return f"{parts[0]} {parts[1][0].upper()}."
+    return s
+
+
 def extract_teachers(text):
     seen, out = set(), []
     for m in TEACHER_RE.findall(text or ""):
@@ -276,7 +294,7 @@ def extract_teachers(text):
 def group_num_of(group_name):
     parts = str(group_name or "").split()
     tail = parts[1] if len(parts) >= 2 else (parts[0] if parts else "")
-    return tail.split("-")[0]
+    return tail.split("-")[0].upper()
 
 
 def same_campus_zone(c1, c2):
@@ -285,8 +303,22 @@ def same_campus_zone(c1, c2):
     return c1 in ("uch1", "uch3") and c2 in ("uch1", "uch3")
 
 
+def campus_id_from_text(txt):
+    low = str(txt or "").lower()
+    if "камен" in low:
+        return "kamen"
+    if "баск" in low:
+        return "baskov"
+    if "учительск" in low:
+        if "1/5" in low or re.search(r"(?:д\.?\s*|,\s*)1(?!\d)", low):
+            return "uch1"
+        if re.search(r"(?:д\.?\s*|,\s*)3(?!\d)", low):
+            return "uch3"
+        return "uch1"
+    return "uch1"
+
+
 def record_history(hist_groups, gname, subj, teachers, date_iso, cid):
-    """Сохраняет связку группа -> предмет -> преподы в вечный архив (старые записи не удаляются)."""
     gname = str(gname or "").strip()
     subj = fix_spaced_text(subj).strip(" .,-")
     if not gname or not subj or subj.lower() in ("нет", "-", "—"):
@@ -457,8 +489,9 @@ def get(url):
 
 
 class LinkParser(HTMLParser):
-    def __init__(self):
+    def __init__(self, all_links=False):
         super().__init__()
+        self.all_links = all_links
         self.section, self._head, self._a, self.links = "", None, None, []
 
     def handle_starttag(self, tag, attrs):
@@ -466,7 +499,7 @@ class LinkParser(HTMLParser):
             self._head = []
         elif tag == "a":
             href = dict(attrs).get("href") or ""
-            if ".pdf" in href.lower():
+            if self.all_links or ".pdf" in href.lower():
                 self._a = {"href": href, "buf": [], "section": self.section}
 
     def handle_endtag(self, tag):
@@ -500,6 +533,13 @@ def parse_date(s):
     if not s:
         return None
     s = unquote(str(s))
+    m = DATE_ISO_RE.search(s)
+    if m:
+        y, mo, d = map(int, m.groups())
+        try:
+            return date(y, mo, d)
+        except ValueError:
+            pass
     m = DATE_FULL_RE.search(s)
     if m:
         d, mo, y = map(int, m.groups())
@@ -625,6 +665,142 @@ def discover_campus(campus):
     return found
 
 
+# ───────────────────────── консультации ─────────────────────────
+def discover_consultations():
+    """Ищет PDF-файлы графика консультаций через /students/timetables и /students/schedule/consultations."""
+    pdf_files = []
+    seen_pdf = set()
+    pages_to_check = []
+
+    try:
+        lp = LinkParser(all_links=True)
+        lp.feed(get(TIMETABLES_PAGE).text)
+        for l in lp.links:
+            href = l["href"]
+            txt = l["text"]
+            full_u = urljoin(TIMETABLES_PAGE, href)
+            low_u = unquote(full_u).lower()
+            if "консультац" in txt.lower() or "consult" in low_u:
+                if ".pdf" in low_u:
+                    if full_u not in seen_pdf:
+                        seen_pdf.add(full_u)
+                        pdf_files.append({"title": txt or unquote(full_u.split("/")[-1]), "url": full_u})
+                elif full_u not in pages_to_check:
+                    pages_to_check.append(full_u)
+    except Exception as e:
+        print(f"  Консультации: ошибка загрузки {TIMETABLES_PAGE}: {e}")
+
+    if CONSULTATIONS_FALLBACK_PAGE not in pages_to_check:
+        pages_to_check.append(CONSULTATIONS_FALLBACK_PAGE)
+
+    for p_url in pages_to_check:
+        try:
+            lp2 = LinkParser(all_links=False)
+            lp2.feed(get(p_url).text)
+            for l in lp2.links:
+                full_u = urljoin(p_url, l["href"])
+                low_u = unquote(full_u).lower()
+                if full_u not in seen_pdf and ("consult" in low_u or "консультац" in low_u or "консультац" in l["text"].lower() or p_url == CONSULTATIONS_FALLBACK_PAGE):
+                    seen_pdf.add(full_u)
+                    pdf_files.append({"title": l["text"] or unquote(full_u.split("/")[-1]), "url": full_u})
+        except Exception as e:
+            log(f"  Консультации: пропуск {p_url}: {e}")
+
+    return pdf_files
+
+
+def extract_consult_groups(raw):
+    s = " ".join(str(raw or "").split()).strip()
+    low = s.lower()
+    if not s or "все" in low:
+        return True, []
+    nums = []
+
+    def add_num(v):
+        v = str(v or "").strip().upper()
+        if v and v not in nums:
+            nums.append(v)
+
+    rest = s
+    for m in GROUP_FULL_RE.finditer(s):
+        add_num(group_num_of(m.group(0)))
+        rest = rest.replace(m.group(0), " ")
+    for m in re.finditer(r"\b(\d{1,3}[А-ЯЁа-яё]{0,2})-\d{2}[А-ЯЁа-яё]?\b", rest):
+        add_num(m.group(1))
+        rest = rest.replace(m.group(0), " ")
+    for tok in re.findall(r"(?<!\d)(\d{1,3}[А-ЯЁа-яё]{0,2})(?!\d)", rest):
+        if tok.isdigit() and int(tok) >= 2000:
+            continue
+        add_num(tok)
+    return False, nums
+
+
+def clean_consult_room(raw):
+    s = " ".join(str(raw or "").split()).strip()
+    m = re.fullmatch(r"(?:кабинет|каб\.?)\s*([0-9А-ЯЁа-яё/\-]+)", s, re.I)
+    return m.group(1) if m else s
+
+
+def parse_consultations_pdf(data):
+    """Разбирает таблицу «График консультаций» (6 колонок: ФИО, Площадка, Дата, Время, Группы, Аудитория)."""
+    items = []
+    full_names = {}
+    seen = set()
+
+    with pdfplumber.open(io.BytesIO(data)) as pdf:
+        for page in pdf.pages:
+            for tbl in page.extract_tables() or []:
+                for row in tbl:
+                    if not row or len(row) < 4:
+                        continue
+                    cells = [" ".join((c or "").split()) for c in row]
+                    if not any(cells):
+                        continue
+                    first_low = cells[0].lower()
+                    if "фио" in first_low or "преподавател" in first_low:
+                        continue
+
+                    fio = cells[0].strip()
+                    place_raw = cells[1].strip() if len(cells) > 1 else ""
+                    date_raw = cells[2].strip() if len(cells) > 2 else ""
+                    time_raw = cells[3].strip() if len(cells) > 3 else ""
+                    groups_raw = cells[4].strip() if len(cells) > 4 else ""
+                    room_raw = cells[5].strip() if len(cells) > 5 else ""
+
+                    d = parse_date(date_raw) or parse_date(time_raw)
+                    if not fio or not d:
+                        continue
+
+                    short_t = fio_to_short(fio)
+                    if short_t and len(fio.split()) >= 2:
+                        full_names[short_t] = fio
+
+                    cid = campus_id_from_text(place_raw + " " + room_raw)
+                    for_all, g_nums = extract_consult_groups(groups_raw)
+                    room = clean_consult_room(room_raw)
+
+                    key = (d.isoformat(), short_t, time_raw, room, groups_raw)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+
+                    items.append(
+                        {
+                            "date": d.isoformat(),
+                            "time": time_raw,
+                            "teacher": short_t,
+                            "teacher_full": fio,
+                            "campus": cid,
+                            "place": place_raw or CAMPUS_BY_ID.get(cid, {}).get("name", ""),
+                            "groups": groups_raw or "Все",
+                            "group_nums": g_nums,
+                            "for_all": for_all,
+                            "room": room,
+                        }
+                    )
+    return items, full_names
+
+
 # ───────────────────────── недельное расписание (все группы) ─────────────────────────
 def group_headers(words):
     res = []
@@ -726,14 +902,18 @@ def lines_of(ws):
         hs = [w["bottom"] - w["top"] for w in line if w["bottom"] > w["top"]]
         lh = statistics.median(hs) if hs else 9.0
         broken_line = any(len(w["text"]) == 1 and w["text"] in IMPOSSIBLE_1_RU for w in line)
-        glue_thr = lh * (0.34 if broken_line else 0.22)
 
         s = line[0]["text"]
         prev = line[0]
         for w in line[1:]:
             gap = w["x0"] - prev["x1"]
             txt = w["text"]
-            if gap < glue_thr or (txt in (".", ",", ":", ";") and gap < lh * 0.45):
+            both_long = len(prev["text"]) >= 3 and len(txt) >= 3
+            if both_long:
+                thr = lh * 0.07
+            else:
+                thr = lh * (0.32 if broken_line else 0.20)
+            if gap < thr or (txt in (".", ",", ":", ";") and gap < lh * 0.45):
                 s += txt
             else:
                 s += " " + txt
@@ -966,6 +1146,7 @@ def parse_replacements_all(data):
 
 # ───────────────────────── экзамены по ПМ и обычные РЭ_*.pdf ─────────────────────────
 def strip_dates_times(s):
+    s = DATE_ISO_RE.sub(" ", s)
     s = DATE_FULL_RE.sub(" ", s)
     s = DATE_2Y_RE.sub(" ", s)
     s = DATE_RU_RE.sub(" ", s)
@@ -1083,29 +1264,107 @@ def parse_prof_exams_all(data, campus):
     return res
 
 
-def extract_group_hint(title, url):
+def extract_group_hints(title, url):
     dec = unquote(url.split("/")[-1])
-    m = GROUP_FULL_RE.search(title or "") or GROUP_FULL_RE.search(dec)
-    if m:
-        return " ".join(m.group(0).split())
-    m = re.search(r"РЭ[_\s-]+(\d{1,3}[А-ЯЁа-яё]?)", dec, re.I)
-    if m:
-        return m.group(1)
+    out = []
+
+    def add(v):
+        v = " ".join(str(v or "").split()).upper()
+        if v and v not in out:
+            out.append(v)
+
+    for src in (title or "", dec):
+        for m in GROUP_FULL_RE.findall(src):
+            add(m)
+    if out:
+        return out
+
     cleaned = DATE_FULL_RE.sub("", dec)
     cleaned = re.sub(r"\d{10,}", "", cleaned)
-    m = re.search(r"(?<!\d)(\d{2,3}[А-ЯЁа-яё]?)(?!\d)", cleaned)
-    return m.group(1) if m else ""
+    m = re.search(r"РЭ[_\s-]+([0-9А-ЯЁа-яё,\s\-]+?)(?:_|\.\w+$|$)", cleaned, re.I)
+    if m:
+        for tok in re.findall(r"\d{1,3}[А-ЯЁа-яё]{0,2}", m.group(1)):
+            add(tok)
+    if not out:
+        for tok in re.findall(r"(?<!\d)(\d{2,3}[А-ЯЁа-яё]{0,2})(?!\d)", cleaned):
+            add(tok)
+    return out
 
 
 def parse_regular_exam_pdf(data, url, title, campus):
     res = []
-    group_hint = extract_group_hint(title, url)
+    hints = extract_group_hints(title, url)
+    group_hint = hints[0] if hints else ""
+
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         full_text = "\n".join((p.extract_text() or "") for p in pdf.pages)
         m_grp = GROUP_FULL_RE.search(full_text)
         group_name = " ".join(m_grp.group(0).split()) if m_grp else group_hint
-
         seen = set()
+
+        # 1. Матричная таблица (даты в шапке колонок, группы в строках)
+        matrix_found = False
+        for page in pdf.pages:
+            for tbl in page.extract_tables() or []:
+                if not tbl or len(tbl) < 2:
+                    continue
+                col_dates = {}
+                for ci, cell in enumerate(tbl[0]):
+                    d = parse_date(cell)
+                    if d:
+                        col_dates[ci] = d
+                if len(col_dates) < 2:
+                    continue
+                matrix_found = True
+                for row in tbl[1:]:
+                    if not row:
+                        continue
+                    row_grp_txt = " ".join((row[0] or "").split())
+                    gm = GROUP_FULL_RE.search(row_grp_txt)
+                    row_grp = " ".join(gm.group(0).split()) if gm else row_grp_txt
+                    if not row_grp:
+                        continue
+                    for ci, d in col_dates.items():
+                        if ci >= len(row) or not row[ci]:
+                            continue
+                        cell_txt = " ".join((row[ci] or "").split())
+                        if len(cell_txt) < 3:
+                            continue
+                        tm_m = TIME_SINGLE_RE.search(cell_txt)
+                        tm = f"{int(tm_m.group(1)):02d}:{tm_m.group(2)}" if tm_m else ""
+                        teachers = extract_teachers(cell_txt)
+                        room = ""
+                        rm_m = re.search(r"(?:каб\.?|ауд\.?)\s*([0-9А-ЯЁа-яё/\-]+)", cell_txt, re.I)
+                        if rm_m:
+                            room = rm_m.group(1)
+                        kind = "consult" if "консультац" in cell_txt.lower() else "exam"
+                        subj = TEACHER_RE.sub(" ", TIME_SINGLE_RE.sub(" ", cell_txt))
+                        subj = re.sub(r"(?:каб\.?|ауд\.?)\s*[0-9А-ЯЁа-яё/\-]+", " ", subj, flags=re.I)
+                        subj = fix_spaced_text(subj).strip(" .,-|;")
+                        if len(subj) < 2:
+                            continue
+                        key = (d.isoformat(), tm, row_grp, subj[:30].lower())
+                        if key in seen:
+                            continue
+                        seen.add(key)
+                        res.append(
+                            {
+                                "date": d.isoformat(),
+                                "time": tm,
+                                "group": row_grp,
+                                "title": subj,
+                                "place": campus["name"],
+                                "rooms": room,
+                                "teachers": teachers,
+                                "campus": campus["id"],
+                                "kind": kind,
+                            }
+                        )
+
+        if matrix_found and res:
+            return res
+
+        # 2. Построчный разбор стандартных РЭ_*.pdf
         rows_to_check = []
         for page in pdf.pages:
             for tbl in page.extract_tables() or []:
@@ -1123,7 +1382,7 @@ def parse_regular_exam_pdf(data, url, title, campus):
             if not d:
                 continue
             low = row_txt.lower()
-            if any(skip in low for skip in ("утверждаю", "директор", "согласовано", "приказ", "учебного года")):
+            if any(skip in low for skip in ("утверждаю", "утверждено", "директор", "согласовано", "приказ", "учебного года")):
                 continue
             tm_m = TIME_SINGLE_RE.search(DATE_FULL_RE.sub("", row_txt))
             tm = f"{int(tm_m.group(1)):02d}:{tm_m.group(2)}" if tm_m else ""
@@ -1205,8 +1464,19 @@ def expand_lesson(c):
 
 
 def match_group_raw(raw, gname, gnum):
-    raw = str(raw or "").strip()
-    return raw == gname or raw == gnum or group_num_of(raw) == gnum
+    r_up = str(raw or "").strip().upper()
+    if not r_up:
+        return False
+    g_up = gname.upper()
+    gn_up = gnum.upper()
+    return r_up == g_up or r_up == gn_up or group_num_of(r_up) == gn_up
+
+
+def exam_file_matches_group(ef, gname, gnum):
+    hints = ef.get("group_hints") or ([ef["group_hint"]] if ef.get("group_hint") else [])
+    if any(match_group_raw(h, gname, gnum) for h in hints):
+        return True
+    return gname.upper() in str(ef.get("title", "")).upper()
 
 
 def build_group_payload(gname, weeks_map, campus_id, all_replacements, all_room_changes, all_exams, all_exam_files):
@@ -1244,14 +1514,12 @@ def build_group_payload(gname, weeks_map, campus_id, all_replacements, all_room_
         }
         for e in all_exams
         if e.get("group") == gname
-        or (e.get("group") == gnum and same_campus_zone(e.get("campus", campus_id), campus_id))
+        or (match_group_raw(e.get("group"), gname, gnum) and same_campus_zone(e.get("campus", campus_id), campus_id))
     ]
     g_ef = [
         {"title": f["title"], "url": f["url"], "date": f["date"]}
         for f in all_exam_files
-        if f["group_hint"]
-        and same_campus_zone(f.get("campus", campus_id), campus_id)
-        and (match_group_raw(f["group_hint"], gname, gnum) or gname in f["title"])
+        if same_campus_zone(f.get("campus", campus_id), campus_id) and exam_file_matches_group(f, gname, gnum)
     ]
     return {
         "group": gname,
@@ -1298,7 +1566,6 @@ def main():
         except Exception:
             old_history = {}
 
-    # Загружаем накопленный архив (и подхватываем старые недели из schedule.json / all_schedule.json)
     hist_groups = {}
     for gname, smap in (old_history.get("groups") or {}).items():
         if isinstance(smap, dict):
@@ -1312,6 +1579,8 @@ def main():
                 for sk, v in smap.items()
                 if isinstance(v, dict)
             }
+
+    teacher_full_names = dict(old_history.get("teacher_full_names") or {})
 
     for w in old.get("weeks", []):
         try:
@@ -1345,11 +1614,14 @@ def main():
     all_room_changes = []
     all_exams = []
     all_exam_files = []
+    all_consultations = []
+    consultation_files = []
 
     my_weeks = {}
     my_campus = old.get("campus") or "uch1"
 
     watched_seen = dict(old.get("watched_seen", {}))
+    watched_seen.pop("uch3:exam_files", None)
     active_alerts = []
     new_section_alerts = []
 
@@ -1394,7 +1666,6 @@ def main():
             try:
                 gmap = parse_week_pdf_all(get(url).content)
                 print(f"  Неделя с {d:%d.%m}: групп {len(gmap)}")
-                # Записываем в вечную историю ВСЕ разобранные недели (включая прошлую, если ещё висит)
                 for gname, ls in gmap.items():
                     for l in ls:
                         lesson_iso = (d + timedelta(days=l["day"])).isoformat()
@@ -1439,6 +1710,7 @@ def main():
                 {
                     "campus": cid,
                     "group_hint": "",
+                    "group_hints": [],
                     "title": f"ПМ: {pf['title'] or fname}",
                     "url": url,
                     "date": None,
@@ -1452,11 +1724,12 @@ def main():
                 print(f"  ПМ ({fname}): ОШИБКА {e}")
 
         for ef in found["exam_files"]:
-            hint = extract_group_hint(ef["title"], ef["url"])
+            hints = extract_group_hints(ef["title"], ef["url"])
             all_exam_files.append(
                 {
                     "campus": cid,
-                    "group_hint": hint,
+                    "group_hint": ", ".join(hints),
+                    "group_hints": hints,
                     "title": ef["title"],
                     "url": ef["url"],
                     "date": ef["date"].isoformat() if ef["date"] else None,
@@ -1469,6 +1742,32 @@ def main():
                     log(f"    РЭ {ef['title']}: разобрано {len(exs)} строк")
             except Exception as e:
                 log(f"    РЭ {ef['title']}: ОШИБКА {e}")
+
+    # ─── График консультаций (общий по всем площадкам) ───
+    print("\n=== График консультаций ===")
+    c_pdfs = discover_consultations()
+    print(f"  Найдено PDF консультаций: {len(c_pdfs)}")
+    parsed_consult_raw = []
+    for cf in c_pdfs:
+        fname = unquote(cf["url"].split("/")[-1])
+        consultation_files.append({"title": cf["title"] or fname, "url": cf["url"]})
+        try:
+            c_items, c_fios = parse_consultations_pdf(get(cf["url"]).content)
+            parsed_consult_raw.extend(c_items)
+            teacher_full_names.update(c_fios)
+            print(f"  Консультации ({fname}): {len(c_items)} записей")
+        except Exception as e:
+            print(f"  Консультации ({fname}): ОШИБКА {e}")
+
+    # Оставляем актуальные с начала текущей недели (если пусто — берем всё из последнего PDF)
+    seen_c = set()
+    fresh_c = [c for c in parsed_consult_raw if c["date"] >= this_monday_iso]
+    for c in (fresh_c if fresh_c else parsed_consult_raw):
+        ck = (c["date"], c["teacher"], c["time"], c["room"], c["groups"])
+        if ck not in seen_c:
+            seen_c.add(ck)
+            all_consultations.append(c)
+    all_consultations.sort(key=lambda x: (x["date"], x.get("time") or "", x.get("teacher") or ""))
 
     for k, w in old_my_weeks.items():
         if k not in my_weeks and date.fromisoformat(k) > today - timedelta(days=21):
@@ -1501,23 +1800,25 @@ def main():
     else:
         print(f"\n{OUT_FILE}: изменений нет")
 
-    # ─── Сохраняем вечный архив (history.json) ───
     sorted_hist_groups = {
         g: {sk: hist_groups[g][sk] for sk in sorted(hist_groups[g].keys())}
         for g in sorted(hist_groups.keys())
     }
-    history_payload = {"groups": sorted_hist_groups}
+    sorted_fios = {k: teacher_full_names[k] for k in sorted(teacher_full_names.keys())}
+    history_payload = {"groups": sorted_hist_groups, "teacher_full_names": sorted_fios}
     old_hist_cmp = {k: v for k, v in old_history.items() if k != "updated"}
     if old_hist_cmp != history_payload and sorted_hist_groups:
         history_payload["updated"] = now_utc
         with open(OUT_HISTORY_FILE, "w", encoding="utf-8") as f:
             f.write(json.dumps(history_payload, ensure_ascii=False, separators=(",", ":")))
         total_pairs = sum(len(v) for v in sorted_hist_groups.values())
-        print(f"{OUT_HISTORY_FILE} обновлён (групп: {len(sorted_hist_groups)}, связок предмет-группа: {total_pairs})")
+        print(
+            f"{OUT_HISTORY_FILE} обновлён (групп: {len(sorted_hist_groups)}, "
+            f"связок: {total_pairs}, ФИО: {len(sorted_fios)})"
+        )
     else:
         print(f"{OUT_HISTORY_FILE}: изменений нет")
 
-    # ─── Общая база всех площадок (all_schedule.json + встроенный архив) ───
     filtered_all_weeks = [
         w for w in all_weeks_raw if w["start"] <= next_monday_iso or w["start"] >= this_monday_iso
     ]
@@ -1543,6 +1844,9 @@ def main():
         "room_changes": all_room_changes,
         "exams": all_exams,
         "exam_files": all_exam_files,
+        "consultations": all_consultations,
+        "consultation_files": consultation_files,
+        "teacher_full_names": sorted_fios,
         "history": sorted_hist_groups,
         "alerts": active_alerts if WATCH_NEW_SECTIONS else [],
     }
@@ -1553,12 +1857,11 @@ def main():
             f.write(json.dumps(all_result, ensure_ascii=False, separators=(",", ":")))
         print(
             f"{OUT_ALL_FILE} обновлён (недель: {len(filtered_all_weeks)}, "
-            f"экзаменов: {len(all_exams)}, PDF-файлов: {len(all_exam_files)})"
+            f"экзаменов: {len(all_exams)}, консультаций: {len(all_consultations)})"
         )
     else:
         print(f"{OUT_ALL_FILE}: изменений нет")
 
-    # ─── Нарезка индивидуальных лёгких JSON для каждой группы (groups/<slug>.json + groups_index.json) ───
     per_group_weeks = {}
     per_group_campus = {}
     for w in filtered_all_weeks:
@@ -1638,7 +1941,7 @@ def main():
             f"Группа: {html.escape(GROUP)} ({html.escape(CAMPUS_BY_ID.get(my_campus, {}).get('short', my_campus))})\n"
             f"Недель в базе (все площадки): {len(filtered_all_weeks)}\n"
             f"Групп нарезано: {len(per_group_weeks)}\n"
-            f"В архиве групп: {len(sorted_hist_groups)}\n"
+            f"Консультаций: {len(all_consultations)}\n"
             f"Экзаменов в базе: {len(all_exams)} (PDF: {len(all_exam_files)})"
         )
 

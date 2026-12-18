@@ -681,6 +681,244 @@
      "subgroups": false
     }
    ]
+  },
+  {
+   "start": "2026-12-21",
+   "campus": "uch1",
+   "lessons": [
+    {
+     "day": 0,
+     "pair": 1,
+     "subject": "УП.02",
+     "teachers": [
+      "Шефер Е.В."
+     ],
+     "rooms": [
+      "35"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 0,
+     "pair": 2,
+     "subject": "УП.02",
+     "teachers": [
+      "Шефер Е.В."
+     ],
+     "rooms": [
+      "35"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 0,
+     "pair": 3,
+     "subject": "УП.02",
+     "teachers": [
+      "Шефер Е.В."
+     ],
+     "rooms": [
+      "35"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 0,
+     "pair": 4,
+     "subject": "УП.02",
+     "teachers": [
+      "Шефер Е.В."
+     ],
+     "rooms": [
+      "35"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 1,
+     "pair": 1,
+     "subject": "УП.02",
+     "teachers": [
+      "Шефер Е.В."
+     ],
+     "rooms": [
+      "35"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 1,
+     "pair": 2,
+     "subject": "УП.02",
+     "teachers": [
+      "Шефер Е.В."
+     ],
+     "rooms": [
+      "35"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 1,
+     "pair": 3,
+     "subject": "УП.02",
+     "teachers": [
+      "Шефер Е.В."
+     ],
+     "rooms": [
+      "35"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 2,
+     "pair": 2,
+     "subject": "МДК.05.01 ТВРППРОСС ЧПУ",
+     "teachers": [
+      "Ерошенков К.П."
+     ],
+     "rooms": [
+      "107"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 2,
+     "pair": 3,
+     "subject": "МДК.05.01 ТВРППРОСС ЧПУ",
+     "teachers": [
+      "Ерошенков К.П."
+     ],
+     "rooms": [
+      "107"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 2,
+     "pair": 4,
+     "subject": "УП.02",
+     "teachers": [
+      "Шефер Е.В."
+     ],
+     "rooms": [
+      "35"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 2,
+     "pair": 5,
+     "subject": "УП.02",
+     "teachers": [
+      "Шефер Е.В."
+     ],
+     "rooms": [
+      "35"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 3,
+     "pair": 1,
+     "subject": "УП.02",
+     "teachers": [
+      "Шефер Е.В."
+     ],
+     "rooms": [
+      "35"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 3,
+     "pair": 2,
+     "subject": "УП.02",
+     "teachers": [
+      "Шефер Е.В."
+     ],
+     "rooms": [
+      "35"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 3,
+     "pair": 3,
+     "subject": "УП.02",
+     "teachers": [
+      "Шефер Е.В."
+     ],
+     "rooms": [
+      "35"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 3,
+     "pair": 4,
+     "subject": "УП.02",
+     "teachers": [
+      "Шефер Е.В."
+     ],
+     "rooms": [
+      "35"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 4,
+     "pair": 1,
+     "subject": "УП.02",
+     "teachers": [
+      "Шефер Е.В."
+     ],
+     "rooms": [
+      "15",
+      "16"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 4,
+     "pair": 2,
+     "subject": "УП.02",
+     "teachers": [
+      "Шефер Е.В."
+     ],
+     "rooms": [
+      "15",
+      "16"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 4,
+     "pair": 3,
+     "subject": "УП.02",
+     "teachers": [
+      "Шефер Е.В."
+     ],
+     "rooms": [
+      "15",
+      "16"
+     ],
+     "subgroups": false
+    },
+    {
+     "day": 4,
+     "pair": 4,
+     "subject": "УП.02",
+     "teachers": [
+      "Шефер Е.В."
+     ],
+     "rooms": [
+      "15",
+      "16"
+     ],
+     "subgroups": false
+    }
+   ]
   }
  ],
  "replacements": [],
@@ -688,8 +926,7 @@
  "exams": [],
  "exam_files": [],
  "watched_seen": {
-  "uch3:exam_files": "2026-12-07",
-  "baskov:repl": "2026-12-11"
+  "uch3:exam_files": "2026-12-07"
  },
- "updated": "2026-12-14T00:01:45Z"
+ "updated": "2026-12-18T14:48:14Z"
 }

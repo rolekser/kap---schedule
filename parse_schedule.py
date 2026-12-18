@@ -2,8 +2,10 @@
 # -*- coding: utf-8 -*-
 """
 Собирает:
-  - schedule.json      — лёгкий файл только для твоей группы (виджеты + пуши в Telegram)
-  - all_schedule.json  — база всех 4 площадок КАП (текущая + следующая неделя, преподы, предметы, группы, экзамены)
+  - schedule.json       — лёгкий файл для твоей группы (совместимость + пуши в Telegram)
+  - all_schedule.json   — полная база всех 4 площадок КАП (текущая + следующая неделя)
+  - groups_index.json   — список всех групп и площадок (для выбора в iOS / Android / Web)
+  - groups/<slug>.json  — лёгкий индивидуальный файл для каждой группы (для виджетов и пушей)
 """
 import html
 import io
@@ -23,13 +25,15 @@ GROUP = os.environ.get("KAP_GROUP", "12 83-24")
 GROUP_NUM = GROUP.split()[1].split("-")[0]  # "83"
 OUT_FILE = os.environ.get("KAP_OUT", "schedule.json")
 OUT_ALL_FILE = os.environ.get("KAP_ALL_OUT", "all_schedule.json")
+OUT_INDEX_FILE = os.environ.get("KAP_INDEX_OUT", "groups_index.json")
+GROUPS_DIR = os.environ.get("KAP_GROUPS_DIR", "groups")
 DEBUG = "--debug" in sys.argv
 TEST_TG = "--test-tg" in sys.argv
 TG_TOKEN = os.environ.get("TG_BOT_TOKEN", "").strip()
 TG_CHAT_ID = os.environ.get("TG_CHAT_ID", "").strip()
 HEADERS = {"User-Agent": "Mozilla/5.0 (kap-schedule-widget)"}
 
-# ─── Наблюдатель за недостающими разделами (поставь False, чтобы полностью убрать) ───
+# ─── Наблюдатель за недостающими разделами (поставь False, чтобы убрать плашку) ───
 WATCH_NEW_SECTIONS = os.environ.get("WATCH_NEW_SECTIONS", "1") == "1"
 WATCH_TARGETS = {
     "uch3": {
@@ -49,6 +53,8 @@ CAMPUSES = [
         "page": "https://spbkap.ru/students/schedule/uchitelskaya",
         "files_base": "https://spbkap.ru/upload/schedule/uchitelskaya/files/",
         "fallback_suffix": "Учительская 1.pdf",
+        "lat": 60.036,
+        "lon": 30.405,
     },
     {
         "id": "uch3",
@@ -57,6 +63,8 @@ CAMPUSES = [
         "page": "https://spbkap.ru/students/schedule/uchitelskaya-3",
         "files_base": "https://spbkap.ru/upload/schedule/uchitelskaya-3/files/",
         "fallback_suffix": "Учительская 3.pdf",
+        "lat": 60.036,
+        "lon": 30.405,
     },
     {
         "id": "kamen",
@@ -65,6 +73,8 @@ CAMPUSES = [
         "page": "https://spbkap.ru/students/schedule/kamenoostrovsky",
         "files_base": "https://spbkap.ru/upload/schedule/kamenoostrovsky/files/",
         "fallback_suffix": "Каменноостровский.pdf",
+        "lat": 59.966,
+        "lon": 30.311,
     },
     {
         "id": "baskov",
@@ -73,6 +83,8 @@ CAMPUSES = [
         "page": "https://spbkap.ru/students/schedule/baskov",
         "files_base": "https://spbkap.ru/upload/schedule/baskov/files/",
         "fallback_suffix": "Басков.pdf",
+        "lat": 59.940,
+        "lon": 30.358,
     },
 ]
 CAMPUS_BY_ID = {c["id"]: c for c in CAMPUSES}
@@ -107,6 +119,13 @@ COMMON_SHORT_RU = {
     "гр", "пм", "оп", "уп", "лр", "пр", "кп", "кр",
 }
 
+TRANSLIT_MAP = {
+    "А": "A", "Б": "B", "В": "V", "Г": "G", "Д": "D", "Е": "E", "Ё": "E", "Ж": "ZH",
+    "З": "Z", "И": "I", "Й": "Y", "К": "K", "Л": "L", "М": "M", "Н": "N", "О": "O",
+    "П": "P", "Р": "R", "С": "S", "Т": "T", "У": "U", "Ф": "F", "Х": "KH", "Ц": "TS",
+    "Ч": "CH", "Ш": "SH", "Щ": "SCH", "Ъ": "", "Ы": "Y", "Ь": "", "Э": "E", "Ю": "YU", "Я": "YA",
+}
+
 PLACE_PAT = (
     r"(?:(?:ул\.?\s*)?Учительская(?:\s+ул\.?)?|"
     r"Каменноостровский(?:\s+пр\.?)?|"
@@ -130,8 +149,21 @@ def log(*a):
         print(*a)
 
 
+def group_slug(name):
+    """Безопасное ASCII-имя файла для любой группы (например, '12 83-24' -> '12_83-24', '03 12БЛ-26' -> '03_12BL-26')."""
+    out = []
+    for ch in str(name or "").strip().upper():
+        if ch in TRANSLIT_MAP:
+            out.append(TRANSLIT_MAP[ch])
+        elif ch.isascii() and (ch.isalnum() or ch in ("-", "_")):
+            out.append(ch)
+        elif ch.isspace():
+            out.append("_")
+    slug = re.sub(r"_+", "_", "".join(out)).strip("_")
+    return slug or "group"
+
+
 def is_horizontal_char(obj):
-    """Отсеивает вертикальные/повёрнутые символы (мусор из боковых подписей в PDF)."""
     if obj.get("object_type") != "char":
         return True
     if not obj.get("upright", True):
@@ -144,12 +176,10 @@ def is_horizontal_char(obj):
 
 
 def fix_spaced_text(text):
-    """Чинит разорванный кернинг букв (Басков/Камень) и слипшиеся фамилии с инициалами."""
     s = " ".join(str(text or "").split())
     if not s:
         return ""
 
-    # 1. Пробелы перед знаками препинания и внутри кодов/инициалов
     s = re.sub(r"\s+([.,;:])", r"\1", s)
     s = re.sub(r"\b([А-ЯЁ])\.\s*([А-ЯЁ])\.(?!\w)", r"\1.\2.", s)
     s = re.sub(r"\bМ\s+Д\s+К\.", "МДК.", s)
@@ -161,7 +191,6 @@ def fix_spaced_text(text):
     s = re.sub(r"(?<=\d)\s+(?=\d\.)", "", s)
     s = re.sub(r"(?<=\.\d)\s+(?=\d)", "", s)
 
-    # 2. Склейка разорванных по буквам кириллических слов и аббревиатур
     toks = s.split()
     has_imp = any(len(t) == 1 and t in IMPOSSIBLE_1_RU for t in toks)
     short_ru = sum(1 for t in toks if len(t) <= 2 and re.fullmatch(r"[А-ЯЁа-яё]+", t))
@@ -184,11 +213,9 @@ def fix_spaced_text(text):
             should_glue = False
 
             if prev_ru and cur_ru:
-                # Разбитая заглавная аббревиатура: М М О Р П Г И / О Т
                 if prev.isupper() and cur.isupper() and len(cur) == 1:
                     if not (len(prev) == 1 and nxt and nxt[0].islower()):
                         should_glue = True
-                # Обычное слово, разбитое на кусочки
                 elif cur.islower() and not (prev.isupper() and len(prev) >= 2):
                     if len(prev) == 1 and prev in IMPOSSIBLE_1_RU:
                         should_glue = True
@@ -215,7 +242,6 @@ def fix_spaced_text(text):
                 merged_from_frag.append(len(cur) <= 2)
         s = " ".join(merged)
 
-    # 3. Разделяем слипшиеся фамилии/инициалы/коды (МарченковА.А. -> Марченков А.А.)
     s = re.sub(r"([а-яё]{2})([А-ЯЁ])", r"\1 \2", s)
     s = re.sub(r"([Гг]р\.?\s*\d\.?)([А-ЯЁа-яё])", r"\1 \2", s)
     s = re.sub(r"(\.\d{2})([А-ЯЁ])", r"\1 \2", s)
@@ -245,6 +271,12 @@ def group_num_of(group_name):
     parts = str(group_name or "").split()
     tail = parts[1] if len(parts) >= 2 else (parts[0] if parts else "")
     return tail.split("-")[0]
+
+
+def same_campus_zone(c1, c2):
+    if c1 == c2:
+        return True
+    return c1 in ("uch1", "uch3") and c2 in ("uch1", "uch3")
 
 
 # ───────────────────────── Telegram ─────────────────────────
@@ -1126,9 +1158,76 @@ def compact_lesson(l):
     }
 
 
-def match_my_group_raw(raw):
+def expand_lesson(c):
+    return {
+        "day": c["d"],
+        "pair": c["p"],
+        "subject": c["s"],
+        "teachers": c.get("t", []),
+        "rooms": c.get("r", []),
+        "subgroups": bool(c.get("sg", False)),
+    }
+
+
+def match_group_raw(raw, gname, gnum):
     raw = str(raw or "").strip()
-    return raw == GROUP or raw == GROUP_NUM or group_num_of(raw) == GROUP_NUM
+    return raw == gname or raw == gnum or group_num_of(raw) == gnum
+
+
+def build_group_payload(gname, weeks_map, campus_id, all_replacements, all_room_changes, all_exams, all_exam_files):
+    gnum = group_num_of(gname)
+    g_repl = [
+        {
+            "date": r["date"],
+            "pair": r["pair"],
+            "was": r["was"],
+            "now": r["now"],
+            "now_teacher": r["now_teacher"],
+            "cancelled": r["cancelled"],
+            "room": r["room"],
+        }
+        for r in all_replacements
+        if r["group"] == gname
+    ]
+    g_rc = [
+        {
+            "date": r["date"],
+            "pair": r["pair"],
+            "room": r["room"],
+            "teacher": r["teacher"],
+        }
+        for r in all_room_changes
+        if same_campus_zone(r.get("campus", campus_id), campus_id) and match_group_raw(r["group_raw"], gname, gnum)
+    ]
+    g_exams = [
+        {
+            "date": e["date"],
+            "time": e.get("time") or "09:00",
+            "title": e["title"],
+            "place": e["place"],
+            "rooms": e.get("rooms", ""),
+        }
+        for e in all_exams
+        if e.get("group") == gname
+        or (e.get("group") == gnum and same_campus_zone(e.get("campus", campus_id), campus_id))
+    ]
+    g_ef = [
+        {"title": f["title"], "url": f["url"], "date": f["date"]}
+        for f in all_exam_files
+        if f["group_hint"]
+        and same_campus_zone(f.get("campus", campus_id), campus_id)
+        and (match_group_raw(f["group_hint"], gname, gnum) or gname in f["title"])
+    ]
+    return {
+        "group": gname,
+        "slug": group_slug(gname),
+        "campus": campus_id,
+        "weeks": sorted(weeks_map.values(), key=lambda w: w["start"]),
+        "replacements": g_repl,
+        "room_changes": g_rc,
+        "exams": g_exams,
+        "exam_files": g_ef,
+    }
 
 
 def main():
@@ -1147,6 +1246,14 @@ def main():
                 old_all = json.load(f)
         except Exception:
             old_all = {}
+
+    old_index = {}
+    if os.path.exists(OUT_INDEX_FILE):
+        try:
+            with open(OUT_INDEX_FILE, encoding="utf-8") as f:
+                old_index = json.load(f)
+        except Exception:
+            old_index = {}
 
     today = date.today()
     this_monday = today - timedelta(days=today.weekday())
@@ -1282,56 +1389,10 @@ def main():
     all_exams = [e for e in all_exams if e["date"] >= this_monday_iso]
     all_exams.sort(key=lambda x: (x["date"], x.get("time") or "99:99", x.get("group") or ""))
 
-    my_replacements = [
-        {
-            "date": r["date"],
-            "pair": r["pair"],
-            "was": r["was"],
-            "now": r["now"],
-            "now_teacher": r["now_teacher"],
-            "cancelled": r["cancelled"],
-            "room": r["room"],
-        }
-        for r in all_replacements
-        if r["group"] == GROUP
-    ]
-    my_room_changes = [
-        {
-            "date": r["date"],
-            "pair": r["pair"],
-            "room": r["room"],
-            "teacher": r["teacher"],
-        }
-        for r in all_room_changes
-        if match_my_group_raw(r["group_raw"])
-    ]
-    my_exams = [
-        {
-            "date": e["date"],
-            "time": e.get("time") or "09:00",
-            "title": e["title"],
-            "place": e["place"],
-            "rooms": e.get("rooms", ""),
-        }
-        for e in all_exams
-        if e.get("group") == GROUP or e.get("group") == GROUP_NUM
-    ]
-    my_exam_files = [
-        {"title": f["title"], "url": f["url"], "date": f["date"]}
-        for f in all_exam_files
-        if f["group_hint"] and (match_my_group_raw(f["group_hint"]) or GROUP in f["title"])
-    ]
-
-    result = {
-        "group": GROUP,
-        "campus": my_campus,
-        "weeks": sorted(my_weeks.values(), key=lambda w: w["start"]),
-        "replacements": my_replacements,
-        "room_changes": my_room_changes,
-        "exams": my_exams,
-        "exam_files": my_exam_files,
-        "watched_seen": watched_seen,
-    }
+    result = build_group_payload(
+        GROUP, my_weeks, my_campus, all_replacements, all_room_changes, all_exams, all_exam_files
+    )
+    result["watched_seen"] = watched_seen
 
     if not any(w.get("lessons") for w in result["weeks"]):
         print("Нет ни одной разобранной недели для моей группы: schedule.json не перезаписываю")
@@ -1339,8 +1400,8 @@ def main():
 
     now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    old_cmp = {k: v for k, v in old.items() if k not in ("updated", "watched_seen")}
-    new_cmp = {k: v for k, v in result.items() if k not in ("updated", "watched_seen")}
+    old_cmp = {k: v for k, v in old.items() if k not in ("updated", "watched_seen", "slug")}
+    new_cmp = {k: v for k, v in result.items() if k not in ("updated", "watched_seen", "slug")}
 
     if old_cmp != new_cmp or new_section_alerts or old.get("watched_seen") != watched_seen:
         if old_cmp != new_cmp or new_section_alerts:
@@ -1352,17 +1413,27 @@ def main():
     else:
         print(f"\n{OUT_FILE}: изменений нет")
 
+    # ─── Общая база всех площадок (all_schedule.json) ───
     filtered_all_weeks = [
         w for w in all_weeks_raw if w["start"] <= next_monday_iso or w["start"] >= this_monday_iso
     ]
     filtered_all_weeks.sort(key=lambda w: (w["start"], w["campus"]))
 
+    campuses_meta = {
+        c["id"]: {
+            "name": c["name"],
+            "short": c["short"],
+            "url": c["page"],
+            "lat": c["lat"],
+            "lon": c["lon"],
+        }
+        for c in CAMPUSES
+    }
+
     all_result = {
         "my_group": GROUP,
         "my_campus": my_campus,
-        "campuses": {
-            c["id"]: {"name": c["name"], "short": c["short"], "url": c["page"]} for c in CAMPUSES
-        },
+        "campuses": campuses_meta,
         "weeks": filtered_all_weeks,
         "replacements": all_replacements,
         "room_changes": all_room_changes,
@@ -1382,11 +1453,87 @@ def main():
     else:
         print(f"{OUT_ALL_FILE}: изменений нет")
 
+    # ─── Нарезка индивидуальных лёгких JSON для каждой группы (groups/<slug>.json + groups_index.json) ───
+    per_group_weeks = {}
+    per_group_campus = {}
+    for w in filtered_all_weeks:
+        st = w["start"]
+        cid = w["campus"]
+        for gname, compact_ls in w.get("groups", {}).items():
+            per_group_weeks.setdefault(gname, {})[st] = {
+                "start": st,
+                "campus": cid,
+                "lessons": [expand_lesson(c) for c in compact_ls],
+            }
+            if gname not in per_group_campus or st >= this_monday_iso:
+                per_group_campus[gname] = cid
+
+    if per_group_weeks:
+        os.makedirs(GROUPS_DIR, exist_ok=True)
+        updated_cnt = 0
+        index_groups = []
+        active_files = set()
+
+        for gname in sorted(per_group_weeks.keys()):
+            cid = per_group_campus.get(gname, "uch1")
+            g_payload = build_group_payload(
+                gname,
+                per_group_weeks[gname],
+                cid,
+                all_replacements,
+                all_room_changes,
+                all_exams,
+                all_exam_files,
+            )
+            slug = g_payload["slug"]
+            fname = f"{slug}.json"
+            active_files.add(fname)
+            fpath = os.path.join(GROUPS_DIR, fname)
+
+            index_groups.append({"name": gname, "slug": slug, "campus": cid})
+
+            old_g = {}
+            if os.path.exists(fpath):
+                try:
+                    with open(fpath, encoding="utf-8") as f:
+                        old_g = json.load(f)
+                except Exception:
+                    old_g = {}
+
+            old_g_cmp = {k: v for k, v in old_g.items() if k != "updated"}
+            if old_g_cmp != g_payload:
+                g_payload["updated"] = now_utc
+                with open(fpath, "w", encoding="utf-8") as f:
+                    f.write(json.dumps(g_payload, ensure_ascii=False, separators=(",", ":")))
+                updated_cnt += 1
+
+        # Чистим устаревшие файлы групп, только если успешно собрано достаточно групп
+        if len(active_files) >= 15:
+            for fn in os.listdir(GROUPS_DIR):
+                if fn.endswith(".json") and fn not in active_files:
+                    try:
+                        os.remove(os.path.join(GROUPS_DIR, fn))
+                    except OSError:
+                        pass
+
+        index_result = {
+            "campuses": campuses_meta,
+            "groups": index_groups,
+        }
+        old_idx_cmp = {k: v for k, v in old_index.items() if k != "updated"}
+        if old_idx_cmp != index_result:
+            index_result["updated"] = now_utc
+            with open(OUT_INDEX_FILE, "w", encoding="utf-8") as f:
+                f.write(json.dumps(index_result, ensure_ascii=False, separators=(",", ":")))
+            print(f"{OUT_INDEX_FILE} обновлён (групп: {len(index_groups)})")
+        print(f"Папка {GROUPS_DIR}/: всего {len(index_groups)} групп, обновлено файлов: {updated_cnt}")
+
     if TEST_TG:
         send_telegram(
             f"✅ <b>Тест уведомлений пройден!</b>\n"
             f"Группа: {html.escape(GROUP)} ({html.escape(CAMPUS_BY_ID.get(my_campus, {}).get('short', my_campus))})\n"
             f"Недель в базе (все площадки): {len(filtered_all_weeks)}\n"
+            f"Групп нарезано: {len(per_group_weeks)}\n"
             f"Экзаменов в базе: {len(all_exams)} (PDF: {len(all_exam_files)})"
         )
 

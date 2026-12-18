@@ -1,0 +1,1946 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d111a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="КАП">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icon.svg">
+<title>Расписание КАП</title>
+<style>
+  :root{
+    --bg:#0d111a; --card:#161d2b; --card2:#1d273a; --line:rgba(255,255,255,.08);
+    --text:#f4f6fb; --muted:rgba(244,246,251,.62); --gold:#ffd479; --mint:#7bf1a8;
+    --coral:#ff8b8b; --blue:#64a8ff; --arch:#c4a7ff;
+    --mine-bg:linear-gradient(135deg,rgba(26,64,52,.52),#161d2b);
+    --arch-bg:linear-gradient(135deg,rgba(62,43,96,.48),#161d2b);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  body{
+    margin:0; padding:0 0 48px; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;
+    font-size:14px; line-height:1.38;
+    padding-top:env(safe-area-inset-top);
+  }
+  .sticky{
+    position:sticky; top:0; z-index:20;
+    background:rgba(13,17,26,.94); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+    border-bottom:1px solid var(--line); padding:10px 14px 10px;
+  }
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;}
+  .brand-box{min-width:0;flex:1;}
+  .brand{font-size:16.5px;font-weight:800;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .submeta{font-size:10.5px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .top-actions{display:flex;gap:6px;flex:0 0 auto;}
+  .btn{
+    background:var(--card2); color:var(--text); border:1px solid var(--line);
+    border-radius:10px; padding:7px 10px; font-size:12.5px; font-weight:600;
+    text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:5px; cursor:pointer;
+  }
+  .btn:active{opacity:.72;}
+  .btn.icon{width:36px;height:36px;padding:0;font-size:16px;border-radius:11px;}
+  .btn.primary{background:var(--gold);color:#131722;border-color:var(--gold);font-weight:800;}
+  .btn.spin{opacity:.6;pointer-events:none;}
+  .search-wrap{position:relative;margin-bottom:8px;}
+  .search{
+    width:100%; background:var(--card2); color:var(--text); border:1px solid var(--line);
+    border-radius:12px; padding:10px 34px 10px 34px; font-size:15px; outline:none;
+  }
+  .search:focus{border-color:var(--gold);}
+  .search-ic{position:absolute;left:11px;top:50%;transform:translateY(-50%);opacity:.6;font-size:14px;pointer-events:none;}
+  .clear-btn{
+    position:absolute;right:8px;top:50%;transform:translateY(-50%);
+    background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:50%;
+    width:22px;height:22px;font-size:12px;display:none;align-items:center;justify-content:center;cursor:pointer;
+  }
+  .tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;}
+  .tabs::-webkit-scrollbar{display:none;}
+  .tab{
+    flex:0 0 auto; padding:6px 12px; border-radius:999px; font-size:12.5px; font-weight:700;
+    background:var(--card); color:var(--muted); border:1px solid var(--line); cursor:pointer;
+    display:inline-flex; align-items:center; gap:5px;
+  }
+  .tab.active{background:var(--gold); color:#131722; border-color:var(--gold);}
+  .tab-badge{
+    background:var(--coral); color:#131722; font-size:10.5px; font-weight:800;
+    padding:1px 6px; border-radius:999px; line-height:1.2;
+  }
+  .tab.active .tab-badge{background:#131722; color:var(--gold);}
+  .wrap{padding:12px 14px;max-width:760px;margin:0 auto;}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;}
+  .chip{
+    padding:4px 10px; border-radius:999px; font-size:11.5px; font-weight:600;
+    background:var(--card); color:var(--muted); border:1px solid var(--line); cursor:pointer;
+  }
+  .chip.active{background:rgba(100,168,255,.22); color:var(--blue); border-color:rgba(100,168,255,.45);}
+  .chip.mint.active{background:rgba(123,241,168,.2); color:var(--mint); border-color:rgba(123,241,168,.5);}
+  .chip.arch.active{background:rgba(196,167,255,.2); color:var(--arch); border-color:rgba(196,167,255,.5);}
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:14px;
+    padding:12px; margin-bottom:10px;
+  }
+  .card.clickable{cursor:pointer;}
+  .card.clickable:active{background:var(--card2);}
+  .card.mine{border-color:rgba(255,212,121,.5); background:linear-gradient(135deg,#1f273b,#161d2b);}
+  .card.mine-active{
+    border-color:rgba(123,241,168,.48);
+    border-left:3.5px solid var(--mint);
+    background:var(--mine-bg);
+  }
+  .card.mine-arch{
+    border-color:rgba(196,167,255,.45);
+    border-left:3.5px solid var(--arch);
+    background:var(--arch-bg);
+  }
+  .card.past-item{opacity:.7;}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+  .title{font-weight:700;font-size:14.5px;}
+  .muted{color:var(--muted);font-size:12px;}
+  .pill{
+    display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:8px;
+    font-size:11px;font-weight:700;background:rgba(255,255,255,.08);color:var(--text);
+  }
+  .pill.gold{background:rgba(255,212,121,.16);color:var(--gold);}
+  .pill.mint{background:rgba(123,241,168,.18);color:var(--mint);}
+  .pill.coral{background:rgba(255,139,139,.16);color:var(--coral);}
+  .pill.blue{background:rgba(100,168,255,.16);color:var(--blue);}
+  .pill.arch{background:rgba(196,167,255,.18);color:var(--arch);}
+  .day-head{
+    font-size:12px;font-weight:800;letter-spacing:.3px;text-transform:uppercase;
+    color:var(--muted);margin:14px 2px 6px;display:flex;justify-content:space-between;align-items:center;
+  }
+  .day-head.today{color:var(--gold);}
+  .lesson{
+    background:var(--card);border:1px solid var(--line);border-radius:12px;
+    padding:9px 11px;margin-bottom:6px;
+  }
+  .lesson.cur{border-color:var(--gold);background:rgba(255,212,121,.08);}
+  .lesson.mine-active{border-left:3.5px solid var(--mint);border-color:rgba(123,241,168,.4);}
+  .lesson.cancelled{opacity:.52;text-decoration:line-through;}
+  .lesson-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;}
+  .l-num{font-weight:800;color:var(--gold);margin-right:4px;}
+  .l-time{font-size:11.5px;color:var(--muted);white-space:nowrap;}
+  .l-meta{margin-top:5px;display:flex;flex-wrap:wrap;gap:5px;align-items:center;}
+  .link-tag{
+    color:var(--blue);background:rgba(100,168,255,.12);padding:2px 7px;border-radius:7px;
+    font-size:11.5px;font-weight:600;cursor:pointer;display:inline-block;
+  }
+  .link-tag.mint{color:var(--mint);background:rgba(123,241,168,.15);}
+  .link-tag.arch{color:var(--arch);background:rgba(196,167,255,.16);}
+  .link-tag:active{opacity:.65;}
+  .status-box{
+    background:linear-gradient(135deg,#1b263b,#141b29);border:1px solid rgba(123,241,168,.3);
+    border-radius:14px;padding:12px;margin-bottom:12px;
+  }
+  .our-box{
+    background:var(--mine-bg);border:1px solid rgba(123,241,168,.42);border-left:4px solid var(--mint);
+    border-radius:14px;padding:11px 12px;margin-bottom:12px;
+  }
+  .our-box.arch-only{
+    background:var(--arch-bg);border-color:rgba(196,167,255,.42);border-left-color:var(--arch);
+  }
+  .our-title{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.25px;color:var(--mint);margin-bottom:6px;}
+  .our-box.arch-only .our-title{color:var(--arch);}
+  .status-line{margin:4px 0;font-size:13px;}
+  .alert-box{
+    background:rgba(255,212,121,.12);border:1px solid rgba(255,212,121,.35);
+    border-radius:12px;padding:9px 11px;margin-bottom:10px;display:flex;gap:8px;align-items:flex-start;
+  }
+  .hero{
+    background:linear-gradient(135deg,#1c2a4a,#141b29);border:1px solid rgba(255,212,121,.32);
+    border-radius:14px;padding:12px;margin-bottom:10px;
+  }
+  .hero-label{font-size:10.5px;font-weight:800;text-transform:uppercase;color:var(--gold);letter-spacing:.3px;}
+  .hero-main{font-size:15.5px;font-weight:800;margin-top:3px;}
+  .hero-sub{font-size:12.5px;color:var(--muted);margin-top:3px;}
+  .back-bar{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;}
+  .sec-title{font-size:12px;font-weight:800;text-transform:uppercase;color:var(--muted);margin:14px 2px 6px;}
+  .empty{text-align:center;color:var(--muted);padding:28px 10px;font-size:13.5px;}
+  .dot-live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mint);margin-right:5px;}
+  .dot-soon{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--gold);margin-right:5px;}
+  .was-line{margin-top:5px;font-size:12px;color:var(--muted);}
+  .was-line s{opacity:.85;}
+  .past-divider{margin:18px 2px 8px;padding-top:12px;border-top:1px solid var(--line);font-size:11.5px;font-weight:800;text-transform:uppercase;color:var(--muted);}
+  .legend{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;font-size:11px;color:var(--muted);}
+  .lg-dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px;vertical-align:middle;}
+
+  /* Модальное окно настроек */
+  .modal-back{
+    position:fixed;inset:0;z-index:50;background:rgba(6,9,15,.82);
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    display:none;align-items:flex-end;justify-content:center;padding:12px;
+  }
+  .modal-back.open{display:flex;}
+  @media (min-width:600px){ .modal-back{align-items:center;} }
+  .modal{
+    background:#121826;border:1px solid rgba(255,255,255,.12);border-radius:18px;
+    width:100%;max-width:480px;max-height:90vh;display:flex;flex-direction:column;overflow:hidden;
+  }
+  .modal-head{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;}
+  .modal-body{padding:14px 16px;overflow-y:auto;}
+  .modal-foot{padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;}
+  .field-label{font-size:11.5px;font-weight:800;text-transform:uppercase;color:var(--muted);margin:12px 0 6px;}
+  .field-label:first-child{margin-top:0;}
+  .grp-list{max-height:190px;overflow-y:auto;border:1px solid var(--line);border-radius:12px;background:#0d111a;padding:4px;}
+  .grp-opt{
+    display:flex;justify-content:space-between;align-items:center;padding:8px 10px;
+    border-radius:9px;cursor:pointer;font-size:13.5px;font-weight:600;
+  }
+  .grp-opt:active{background:var(--card2);}
+  .grp-opt.sel{background:rgba(255,212,121,.18);color:var(--gold);}
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;}
+  .seg button{
+    background:var(--card);color:var(--muted);border:1px solid var(--line);
+    border-radius:10px;padding:8px 6px;font-size:12.5px;font-weight:700;cursor:pointer;
+  }
+  .seg button.active{background:var(--gold);color:#131722;border-color:var(--gold);}
+  .num-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+  .num-item label{display:block;font-size:11px;color:var(--muted);margin-bottom:4px;}
+  .num-item input{
+    width:100%;background:var(--card2);color:var(--text);border:1px solid var(--line);
+    border-radius:10px;padding:8px 10px;font-size:14px;outline:none;text-align:center;
+  }
+  .toggle-row{
+    display:flex;justify-content:space-between;align-items:center;gap:10px;
+    padding:9px 11px;border-radius:11px;background:var(--card);border:1px solid var(--line);margin-top:8px;cursor:pointer;
+  }
+  .toast{
+    position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:60;
+    background:#1f2a40;color:#fff;border:1px solid var(--line);border-radius:999px;
+    padding:8px 16px;font-size:12.5px;font-weight:600;display:none;
+    box-shadow:0 8px 24px rgba(0,0,0,.45);
+  }
+</style>
+</head>
+<body>
+<div class="sticky">
+  <div class="topbar">
+    <div class="brand-box">
+      <div class="brand" id="brandTitle">КАП · Расписание</div>
+      <div class="submeta" id="subMeta">Загрузка данных…</div>
+    </div>
+    <div class="top-actions">
+      <button class="btn icon" id="refreshBtn" title="Обновить">↻</button>
+      <button class="btn icon" id="settingsBtn" title="Выбрать группу и настройки">⚙️</button>
+      <a class="btn icon" id="siteBtn" href="https://spbkap.ru/students/schedule/uchitelskaya" target="_blank" rel="noopener" title="Открыть сайт КАП">🌐</a>
+    </div>
+  </div>
+  <div class="search-wrap">
+    <span class="search-ic">🔍</span>
+    <input class="search" id="searchInput" type="search" placeholder="Препод, предмет, архив, группа, кабинет…">
+    <button class="clear-btn" id="clearBtn">✕</button>
+  </div>
+  <div class="tabs" id="tabsBar"></div>
+</div>
+
+<div class="wrap" id="app"><div class="empty">Загружаю расписание всех 4 площадок…</div></div>
+
+<!-- Модалка настроек и выбора группы -->
+<div class="modal-back" id="settingsModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div style="font-size:16px;font-weight:800;">⚙️ Моя группа и настройки</div>
+      <button class="btn" id="modalCloseBtn" style="padding:5px 9px;">✕</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-foot">
+      <button class="btn" id="modalCancelBtn">Отмена</button>
+      <button class="btn primary" id="modalSaveBtn">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+"use strict";
+
+var RAW_BASE = "https://raw.githubusercontent.com/rolekser/kap---schedule/main/";
+var PAIR_TIMES = [
+  ["9:00","10:30"],["10:40","12:10"],["12:30","14:00"],
+  ["14:20","15:50"],["16:00","17:30"],["17:40","19:10"]
+];
+var DAY_FULL = ["Понедельник","Вторник","Среда","Четверг","Пятница","Суббота"];
+var DAY_FULL_BY_JS = ["Воскресенье","Понедельник","Вторник","Среда","Четверг","Пятница","Суббота"];
+
+// Этажи кабинетов на Учительской: [от, до, этаж]
+var UCH_FLOORS = [
+  [1, 10, 1],
+  [11, 16, 2],
+  [17, 22, 3],
+  [23, 30, 4]
+];
+
+var DEFAULT_CAMPUSES = {
+  uch1: {name:"Учительская 1/5",short:"Уч. 1/5",url:"https://spbkap.ru/students/schedule/uchitelskaya",lat:60.036,lon:30.405},
+  uch3: {name:"Учительская 3",short:"Уч. 3",url:"https://spbkap.ru/students/schedule/uchitelskaya-3",lat:60.036,lon:30.405},
+  kamen: {name:"Каменноостровский",short:"Камень",url:"https://spbkap.ru/students/schedule/kamenoostrovsky",lat:59.966,lon:30.311},
+  baskov: {name:"Басков",short:"Басков",url:"https://spbkap.ru/students/schedule/baskov",lat:59.940,lon:30.358}
+};
+
+var DEFAULT_CFG = {
+  group: "",
+  slug: "",
+  campus: "uch1",
+  subgroup: 0,
+  travelUch1: 20,
+  travelUch3: 15,
+  travelOther: 45,
+  showArchive: true,
+  pushEnabled: true
+};
+
+// ─── Утилиты ───
+function esc(s){
+  return String(s == null ? "" : s)
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+function pad2(n){ return n < 10 ? "0" + n : String(n); }
+function parseIso(s){ var p = String(s).split("-"); return new Date(+p[0], +p[1]-1, +p[2]); }
+function toIso(d){ return d.getFullYear() + "-" + pad2(d.getMonth()+1) + "-" + pad2(d.getDate()); }
+function addDays(d, n){ var x = new Date(d.getTime()); x.setDate(x.getDate()+n); return x; }
+function fmtDM(d){ return pad2(d.getDate()) + "." + pad2(d.getMonth()+1); }
+function fmtDMY(s){
+  if(!s) return "";
+  var p = String(s).split("-");
+  if(p.length !== 3) return s;
+  return p[2] + "." + p[1] + "." + p[0];
+}
+function fmtHM(d){ return d.getHours() + ":" + pad2(d.getMinutes()); }
+function atTime(d, hhmm){
+  var p = hhmm.split(":"); var x = new Date(d.getTime());
+  x.setHours(+p[0], +p[1], 0, 0); return x;
+}
+function humanMins(ms){
+  var m = Math.max(1, Math.ceil(ms / 60000));
+  if(m < 60) return m + " мин";
+  var h = Math.floor(m / 60), r = m % 60;
+  return r === 0 ? (h + " ч") : (h + " ч " + r + " мин");
+}
+function normSubjKey(s){
+  return String(s||"").toLowerCase().replace(/ё/g,"е").replace(/\s+/g," ").trim().replace(/[.,]+$/,"");
+}
+function normTeacher(s){
+  return String(s||"")
+    .replace(/\s+/g," ")
+    .replace(/([А-ЯЁ])\.\s+([А-ЯЁ])\.?/g,"$1.$2.")
+    .replace(/(\s[А-ЯЁ]\.[А-ЯЁ])$/,"$1.")
+    .trim();
+}
+function groupNum(g){
+  var p = String(g||"").trim().split(" ");
+  var t = p.length >= 2 ? p[1] : p[0];
+  return (t||"").split("-")[0];
+}
+function showToast(msg){
+  var el = document.getElementById("toast");
+  el.textContent = msg;
+  el.style.display = "block";
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(function(){ el.style.display = "none"; }, 2200);
+}
+function lsGet(k){
+  try{ return localStorage.getItem(k); }catch(e){ return null; }
+}
+function lsSet(k, v){
+  try{ localStorage.setItem(k, v); }catch(e){}
+}
+
+// ─── Конфиг + мост для будущего Android APK ───
+function hasAndroid(){ return !!(window.AndroidApp && typeof window.AndroidApp.saveConfig === "function"); }
+function loadCfg(){
+  var raw = null;
+  if(window.AndroidApp && typeof window.AndroidApp.getConfig === "function"){
+    try{ raw = window.AndroidApp.getConfig(); }catch(e){}
+  }
+  if(!raw) raw = lsGet("kap_cfg_v1");
+  var cfg = Object.assign({}, DEFAULT_CFG);
+  if(raw){
+    try{ Object.assign(cfg, JSON.parse(raw)); }catch(e){}
+  }
+  var qGroup = new URLSearchParams(location.search).get("group");
+  if(qGroup) cfg.group = qGroup.trim();
+  return cfg;
+}
+function saveCfg(cfg){
+  var s = JSON.stringify(cfg);
+  lsSet("kap_cfg_v1", s);
+  if(hasAndroid()){
+    try{ window.AndroidApp.saveConfig(s); }catch(e){}
+  }
+}
+
+var CFG = loadCfg();
+var PAYLOAD = { all: null, index: null, weather: null };
+
+function campusInfo(cid){
+  var map = (PAYLOAD.all && PAYLOAD.all.campuses) || (PAYLOAD.index && PAYLOAD.index.campuses) || DEFAULT_CAMPUSES;
+  return map[cid] || DEFAULT_CAMPUSES[cid] || DEFAULT_CAMPUSES.uch1;
+}
+function floorOf(n){
+  for(var i=0;i<UCH_FLOORS.length;i++){
+    if(n >= UCH_FLOORS[i][0] && n <= UCH_FLOORS[i][1]) return UCH_FLOORS[i][2];
+  }
+  return null;
+}
+function resolveRoomMeta(rooms, cid){
+  if(cid !== "uch1" && cid !== "uch3"){
+    return {place: campusInfo(cid).short, campuses: [cid], mainCampus: cid};
+  }
+  var labels = [], cids = [];
+  for(var i=0;i<rooms.length;i++){
+    var parts = String(rooms[i]).split(/[\/,\s]+/);
+    for(var j=0;j<parts.length;j++){
+      var m = parts[j].match(/^(\d+)/);
+      if(!m) continue;
+      var n = parseInt(m[1], 10);
+      var lbl = "", rCid = "";
+      if(n >= 1 && n <= 30){ lbl = "Уч.1 к.1"; rCid = "uch1"; }
+      else if(n >= 31 && n <= 79){ lbl = "Уч.1 к.2"; rCid = "uch1"; }
+      else if(n >= 80){ lbl = "Уч.3"; rCid = "uch3"; }
+      if(lbl){
+        var fl = floorOf(n);
+        var fullLbl = fl ? (lbl + " · " + fl + " эт.") : lbl;
+        if(labels.indexOf(fullLbl) === -1) labels.push(fullLbl);
+        if(cids.indexOf(rCid) === -1) cids.push(rCid);
+      }
+    }
+  }
+  if(!labels.length) return {place: campusInfo(cid).short, campuses: [cid], mainCampus: cid};
+  return {place: labels.join(" / "), campuses: cids, mainCampus: cids[0]};
+}
+function pickRooms(rooms, isMine){
+  var list = [];
+  (rooms || []).forEach(function(r){
+    String(r).split("/").forEach(function(p){
+      p = p.trim();
+      if(p) list.push(p);
+    });
+  });
+  var picked = 0;
+  if(isMine && CFG.subgroup > 0 && list.length >= CFG.subgroup){
+    list = [list[CFG.subgroup - 1]];
+    picked = CFG.subgroup;
+  }
+  return { rooms: list, picked: picked };
+}
+
+// ─── Сеть + кэш ───
+function fetchJsonPair(relName, cacheKey){
+  var bust = "?t=" + Date.now();
+  var urls = [];
+  if(/^https?:/i.test(location.protocol) && location.hostname.indexOf("github.io") !== -1){
+    urls.push("./" + relName + bust);
+    urls.push(RAW_BASE + relName + bust);
+  } else {
+    urls.push(RAW_BASE + relName + bust);
+    urls.push("./" + relName + bust);
+  }
+
+  function tryIdx(i){
+    if(i >= urls.length) return Promise.reject(new Error("fail " + relName));
+    return fetch(urls[i], {cache:"no-store"}).then(function(r){
+      if(!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(function(data){
+      lsSet(cacheKey, JSON.stringify(data));
+      return {data:data, stale:false};
+    }).catch(function(){ return tryIdx(i + 1); });
+  }
+
+  return tryIdx(0).catch(function(){
+    var cached = lsGet(cacheKey);
+    if(cached){
+      try{ return {data: JSON.parse(cached), stale: true}; }catch(e){}
+    }
+    return {data: null, stale: true};
+  });
+}
+
+function loadWeatherForCampus(cid){
+  var ci = campusInfo(cid);
+  var lat = ci.lat || 60.036, lon = ci.lon || 30.405;
+  var cKey = "kap_weather_" + cid;
+  var cachedRaw = lsGet(cKey);
+  if(cachedRaw){
+    try{
+      var cObj = JSON.parse(cachedRaw);
+      if(cObj && cObj._ts && Date.now() - cObj._ts < 40 * 60 * 1000) return Promise.resolve(cObj);
+    }catch(e){}
+  }
+  var url = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon
+    + "&current=temperature_2m,weather_code&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max,weather_code"
+    + "&timezone=auto&forecast_days=2";
+  return fetch(url).then(function(r){ return r.json(); }).then(function(w){
+    if(w && w.current && w.daily){
+      w._ts = Date.now();
+      lsSet(cKey, JSON.stringify(w));
+      return w;
+    }
+    return null;
+  }).catch(function(){
+    if(cachedRaw){ try{ return JSON.parse(cachedRaw); }catch(e){} }
+    return null;
+  });
+}
+
+function wmoInfo(code){
+  if(code === 0) return {icon:"☀️", rain:false, snow:false};
+  if(code <= 3) return {icon:"⛅", rain:false, snow:false};
+  if(code === 45 || code === 48) return {icon:"🌫", rain:false, snow:false};
+  if((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return {icon:"🌧", rain:true, snow:false};
+  if((code >= 71 && code <= 77) || code === 85 || code === 86) return {icon:"❄️", rain:false, snow:true};
+  if(code >= 95) return {icon:"⛈", rain:true, snow:false};
+  return {icon:"☁️", rain:false, snow:false};
+}
+function weatherSummary(weather, offset){
+  if(!weather || !weather.daily || offset < 0 || offset > 1) return "";
+  var dCode = (weather.daily.weather_code || [])[offset] || 0;
+  var cCode = weather.current ? weather.current.weather_code : dCode;
+  var prob = (weather.daily.precipitation_probability_max || [])[offset] || 0;
+  var info = wmoInfo(offset === 0 ? cCode : dCode);
+  var dInfo = wmoInfo(dCode);
+  var fmtT = function(t){ var n = Math.round(t); return (n > 0 ? "+" : "") + n + "°"; };
+  var tStr = (offset === 0 && weather.current)
+    ? fmtT(weather.current.temperature_2m)
+    : (fmtT(weather.daily.temperature_2m_min[offset]) + ".." + fmtT(weather.daily.temperature_2m_max[offset]));
+  var tip = (info.rain || dInfo.rain || prob >= 55) ? " · зонт" : ((info.snow || dInfo.snow) ? " · снег" : "");
+  return info.icon + " " + tStr + tip;
+}
+
+// ─── Индекс базы ───
+var NOW = new Date();
+var TODAY = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate());
+var TODAY_ISO = toIso(TODAY);
+var TMRW_ISO = toIso(addDays(TODAY, 1));
+
+var DB = {
+  weeksList: [],
+  entries: [],
+  entryBySlot: {},
+  teachers: {},
+  subjects: {},
+  groups: {},
+  exams: [],
+  examFiles: [],
+  replItems: [],
+  alerts: [],
+  slugByGroup: {}
+};
+
+var MY = {
+  group: "",
+  campus: "uch1",
+  replCount: 0,
+  activeSubj: {},     // subjKey -> {teachers:{}}
+  histSubj: {},       // subjKey -> {n, c, l, t:{teacher:lastIso}}
+  activeTeachers: {}, // tName -> {subjects:{subjKey:name}}
+  histTeachers: {}    // tName -> {lastDate, subjects:{subjKey:{name,lastDate}}}
+};
+
+function findTeacherKey(raw){
+  var n = normTeacher(raw);
+  if(!n) return "";
+  if(DB.teachers[n]) return n;
+  var low = n.toLowerCase();
+  var keys = Object.keys(DB.teachers);
+  for(var i=0;i<keys.length;i++) if(keys[i].toLowerCase() === low) return keys[i];
+  var m = keys.filter(function(k){ return k.toLowerCase().indexOf(low + " ") === 0; });
+  return m.length === 1 ? m[0] : "";
+}
+function findGroupKey(raw, cid){
+  var s = String(raw||"").trim();
+  if(!s) return "";
+  if(DB.groups[s]) return s;
+  var num = groupNum(s);
+  if(!num) return "";
+  var cands = Object.keys(DB.groups).filter(function(k){ return groupNum(k) === num; });
+  if(cands.length === 1) return cands[0];
+  if(cid){
+    var byC = cands.filter(function(k){ return DB.groups[k].campus === cid; });
+    if(byC.length === 1) return byC[0];
+  }
+  return "";
+}
+function findSubjKey(raw){
+  var k = normSubjKey(raw);
+  return (k && DB.subjects[k]) ? k : "";
+}
+function isMyGroupMatch(raw){
+  if(!CFG.group) return false;
+  var s = String(raw||"").trim();
+  if(!s) return false;
+  var myNum = groupNum(CFG.group);
+  return s === CFG.group || s === myNum || groupNum(s) === myNum;
+}
+
+function ensureTeacher(tn){
+  tn = normTeacher(tn);
+  if(!tn) return null;
+  if(!DB.teachers[tn]){
+    DB.teachers[tn] = {name:tn, entries:[], subjects:{}, histSubjects:{}, campuses:{}, rooms:{}, exams:[], isArchive:true};
+  }
+  return DB.teachers[tn];
+}
+function ensureSubject(sk, dispName){
+  if(!sk) return null;
+  if(!DB.subjects[sk]){
+    DB.subjects[sk] = {key:sk, name:dispName || sk, entries:[], teachers:{}, histTeachers:{}, histGroups:{}, campuses:{}, exams:[], isArchive:true};
+  }
+  return DB.subjects[sk];
+}
+function ensureGroup(gn, cid){
+  if(!gn) return null;
+  if(!DB.groups[gn]){
+    DB.groups[gn] = {name:gn, campus:cid || "uch1", entries:[], exams:[], examFiles:[], histMap:{}, isArchive:true};
+  }
+  return DB.groups[gn];
+}
+
+function buildIndex(){
+  DB.weeksList = []; DB.entries = []; DB.entryBySlot = {};
+  DB.teachers = {}; DB.subjects = {}; DB.groups = {};
+  DB.exams = []; DB.examFiles = []; DB.replItems = []; DB.alerts = [];
+  DB.slugByGroup = {};
+
+  if(PAYLOAD.index && PAYLOAD.index.groups){
+    PAYLOAD.index.groups.forEach(function(g){
+      DB.slugByGroup[g.name] = g.slug;
+    });
+  }
+
+  var all = PAYLOAD.all;
+  if(!all) return;
+
+  DB.alerts = all.alerts || [];
+  DB.exams = all.exams || [];
+  DB.examFiles = all.exam_files || [];
+
+  var replMap = {};
+  (all.replacements || []).forEach(function(r){
+    replMap[r.date + "|" + r.group + "|" + r.pair] = r;
+  });
+  var rcList = all.room_changes || [];
+
+  var weeksSet = {};
+  (all.weeks || []).forEach(function(wk){
+    weeksSet[wk.start] = true;
+    var mon = parseIso(wk.start);
+    var cid = wk.campus || "uch1";
+    var gmap = wk.groups || {};
+    Object.keys(gmap).forEach(function(gname){
+      var gr = ensureGroup(gname, cid);
+      gr.campus = cid;
+      gr.isArchive = false;
+      var gNum = groupNum(gname);
+      (gmap[gname] || []).forEach(function(l){
+        var pt = PAIR_TIMES[(l.p||1)-1];
+        if(!pt) return;
+        var dayDate = addDays(mon, l.d);
+        var dIso = toIso(dayDate);
+        var subj = l.s || "";
+        var origTeachers = (l.t || []).map(normTeacher).filter(Boolean);
+        var teachers = origTeachers.slice();
+        var rooms = (l.r || []).slice();
+        var changed = false, cancelled = false, was = "";
+
+        var rep = replMap[dIso + "|" + gname + "|" + l.p];
+        if(rep){
+          changed = true;
+          if(rep.cancelled){
+            cancelled = true;
+          } else {
+            was = subj;
+            if(rep.now) subj = rep.now;
+            if(rep.now_teacher){
+              var nt = normTeacher(rep.now_teacher);
+              teachers = nt ? [nt] : teachers;
+            }
+            if(rep.room) rooms = [rep.room];
+          }
+        }
+        for(var k=0;k<rcList.length;k++){
+          var rc = rcList[k];
+          if(rc.date === dIso && rc.pair === l.p && (rc.group_raw === gname || rc.group_raw === gNum || groupNum(rc.group_raw) === gNum)){
+            rooms = [rc.room];
+            changed = true;
+          }
+        }
+
+        var rMeta = resolveRoomMeta(rooms, cid);
+        var entry = {
+          date: dIso, weekStart: wk.start, day: l.d, pair: l.p,
+          startStr: pt[0], endStr: pt[1],
+          startMs: atTime(dayDate, pt[0]).getTime(),
+          endMs: atTime(dayDate, pt[1]).getTime(),
+          campus: rMeta.mainCampus,
+          realCampuses: rMeta.campuses,
+          sourceCampus: cid,
+          group: gname,
+          subject: subj, subjKey: normSubjKey(subj),
+          teachers: teachers, rooms: rooms,
+          place: rMeta.place,
+          changed: changed, cancelled: cancelled, was: was
+        };
+        DB.entries.push(entry);
+        DB.entryBySlot[dIso + "|" + gname + "|" + l.p] = entry;
+        gr.entries.push(entry);
+
+        if(!cancelled && entry.subjKey){
+          var sb = ensureSubject(entry.subjKey, subj);
+          sb.isArchive = false;
+          sb.entries.push(entry);
+          rMeta.campuses.forEach(function(rcid){ sb.campuses[rcid] = true; });
+          teachers.forEach(function(tn){ sb.teachers[tn] = (sb.teachers[tn]||0) + 1; });
+        }
+        teachers.forEach(function(tn){
+          var tc = ensureTeacher(tn);
+          tc.isArchive = false;
+          tc.entries.push(entry);
+          rMeta.campuses.forEach(function(rcid){ tc.campuses[rcid] = true; });
+          if(!cancelled){
+            if(entry.subjKey) tc.subjects[entry.subjKey] = subj;
+            rooms.forEach(function(rm){ tc.rooms[rm] = (tc.rooms[rm]||0) + 1; });
+          }
+        });
+      });
+    });
+  });
+
+  // ─── Подмешиваем вечный архив history из all_schedule.json ───
+  var hist = all.history || {};
+  Object.keys(hist).forEach(function(gname){
+    var smap = hist[gname] || {};
+    var firstKey = Object.keys(smap)[0];
+    var gr = ensureGroup(gname, firstKey ? smap[firstKey].c : "uch1");
+    gr.histMap = smap;
+    Object.keys(smap).forEach(function(sk){
+      var item = smap[sk];
+      if(!item) return;
+      var sb = ensureSubject(sk, item.n || sk);
+      if(item.c) sb.campuses[item.c] = true;
+      if(!sb.lastHistDate || (item.l || "") > sb.lastHistDate) sb.lastHistDate = item.l || "";
+      sb.histGroups[gname] = item.l || "";
+      var tMap = item.t || {};
+      Object.keys(tMap).forEach(function(tn){
+        var nt = normTeacher(tn);
+        if(!nt) return;
+        var dt = tMap[tn] || item.l || "";
+        if(!sb.histTeachers[nt] || dt > sb.histTeachers[nt]) sb.histTeachers[nt] = dt;
+        var tc = ensureTeacher(nt);
+        if(item.c) tc.campuses[item.c] = true;
+        if(!tc.histSubjects[sk]) tc.histSubjects[sk] = {name: item.n || sk, lastDate: dt, groups: {}};
+        else if(dt > tc.histSubjects[sk].lastDate) tc.histSubjects[sk].lastDate = dt;
+        tc.histSubjects[sk].groups[gname] = dt;
+      });
+    });
+  });
+
+  // ─── Замены и смены кабинетов ───
+  var items = [];
+  (all.replacements || []).forEach(function(r){
+    var cid = r.campus || "uch1";
+    var gResolved = findGroupKey(r.group, cid) || r.group || "";
+    var roomStr = String(r.room || "").trim();
+    var rMeta = resolveRoomMeta(roomStr ? [roomStr] : [], cid);
+    items.push({
+      kind:"repl", date:r.date, campus:rMeta.mainCampus, realCampuses:rMeta.campuses,
+      pair:r.pair || 0, group:gResolved, groupRaw:r.group || "",
+      cancelled:!!r.cancelled, was:r.was || "", wasTeacher:normTeacher(r.was_teacher || ""),
+      now:r.now || "", nowTeacher:normTeacher(r.now_teacher || ""),
+      room:roomStr, place:rMeta.place
+    });
+  });
+  (all.room_changes || []).forEach(function(rc){
+    var cid = rc.campus || "uch1";
+    var gResolved = findGroupKey(rc.group_raw, cid);
+    var gDisp = gResolved || rc.group_raw || "";
+    var slotEntry = gResolved ? DB.entryBySlot[rc.date + "|" + gResolved + "|" + rc.pair] : null;
+    var roomStr = String(rc.room || "").trim();
+    var rMeta = resolveRoomMeta(roomStr ? [roomStr] : [], cid);
+    items.push({
+      kind:"room", date:rc.date, campus:rMeta.mainCampus, realCampuses:rMeta.campuses,
+      pair:rc.pair || 0, group:gResolved || "", groupRaw:gDisp,
+      cancelled:false, was:"", wasTeacher:"",
+      now:slotEntry ? slotEntry.subject : "", nowTeacher:normTeacher(rc.teacher || ""),
+      room:roomStr, place:rMeta.place
+    });
+  });
+  DB.replItems = items;
+
+  // ─── Экзамены ───
+  DB.exams.forEach(function(ex){
+    var exCid = ex.campus || "uch1";
+    if((exCid === "uch1" || exCid === "uch3") && ex.rooms && /\d/.test(ex.rooms)){
+      var em = resolveRoomMeta([ex.rooms], exCid);
+      ex._realPlace = em.place;
+      ex._realCampuses = em.campuses;
+    } else {
+      ex._realPlace = ex.place || campusInfo(exCid).short;
+      ex._realCampuses = [exCid];
+    }
+    var g = ex.group || "";
+    if(g && DB.groups[g]) DB.groups[g].exams.push(ex);
+    else if(g){
+      Object.keys(DB.groups).forEach(function(gn){
+        if(groupNum(gn) === g) DB.groups[gn].exams.push(ex);
+      });
+    }
+    (ex.teachers || []).forEach(function(tn){
+      var tc = ensureTeacher(tn);
+      if(!tc) return;
+      tc.exams.push(ex);
+      ex._realCampuses.forEach(function(rcid){ tc.campuses[rcid] = true; });
+    });
+    var exLow = normSubjKey(ex.title || "");
+    Object.keys(DB.subjects).forEach(function(sk){
+      if(exLow && (exLow.indexOf(sk) !== -1 || sk.indexOf(exLow) !== -1)){
+        DB.subjects[sk].exams.push(ex);
+      }
+    });
+  });
+
+  DB.examFiles.forEach(function(ef){
+    var h = ef.group_hint || "";
+    if(!h) return;
+    Object.keys(DB.groups).forEach(function(gn){
+      if(gn === h || groupNum(gn) === h) DB.groups[gn].examFiles.push(ef);
+    });
+  });
+
+  DB.weeksList = Object.keys(weeksSet).sort();
+  Object.keys(DB.teachers).forEach(function(k){
+    DB.teachers[k].entries.sort(function(a,b){ return a.startMs - b.startMs; });
+  });
+  Object.keys(DB.groups).forEach(function(k){
+    DB.groups[k].entries.sort(function(a,b){ return a.startMs - b.startMs; });
+  });
+}
+
+function computeMyHighlights(){
+  MY = { group: CFG.group, campus: CFG.campus || "uch1", replCount: 0, activeSubj: {}, histSubj: {}, activeTeachers: {}, histTeachers: {} };
+  if(!CFG.group) return;
+
+  var gr = DB.groups[CFG.group];
+  if(gr){
+    MY.campus = gr.campus || MY.campus;
+    CFG.campus = MY.campus;
+    if(DB.slugByGroup[CFG.group]) CFG.slug = DB.slugByGroup[CFG.group];
+
+    gr.entries.forEach(function(e){
+      if(e.cancelled) return;
+      if(e.subjKey){
+        if(!MY.activeSubj[e.subjKey]) MY.activeSubj[e.subjKey] = {name:e.subject, teachers:{}};
+        e.teachers.forEach(function(tn){ MY.activeSubj[e.subjKey].teachers[tn] = true; });
+      }
+      e.teachers.forEach(function(tn){
+        if(!MY.activeTeachers[tn]) MY.activeTeachers[tn] = {subjects:{}};
+        if(e.subjKey) MY.activeTeachers[tn].subjects[e.subjKey] = e.subject;
+      });
+    });
+
+    var hmap = gr.histMap || {};
+    Object.keys(hmap).forEach(function(sk){
+      var item = hmap[sk];
+      if(!item) return;
+      MY.histSubj[sk] = item;
+      var tMap = item.t || {};
+      Object.keys(tMap).forEach(function(tn){
+        var nt = normTeacher(tn);
+        if(!nt) return;
+        var dt = tMap[tn] || item.l || "";
+        if(!MY.histTeachers[nt]) MY.histTeachers[nt] = {lastDate:dt, subjects:{}};
+        if(dt >= MY.histTeachers[nt].lastDate) MY.histTeachers[nt].lastDate = dt;
+        MY.histTeachers[nt].subjects[sk] = {name: item.n || sk, lastDate: dt};
+      });
+    });
+  }
+
+  DB.replItems.forEach(function(it){
+    it.isMine = isMyGroupMatch(it.group) || isMyGroupMatch(it.groupRaw);
+  });
+  MY.replCount = DB.replItems.filter(function(x){ return x.date >= TODAY_ISO && x.isMine; }).length;
+}
+
+function subjRelation(sk){
+  if(MY.activeSubj[sk]) return "active";
+  if(MY.histSubj[sk]) return "archive";
+  return "";
+}
+function teacherRelation(tn){
+  if(MY.activeTeachers[tn]) return "active";
+  if(MY.histTeachers[tn]) return "archive";
+  return "";
+}
+
+function teacherLiveInfo(tc){
+  var active = (tc.entries || []).filter(function(e){ return !e.cancelled; });
+  var bySlot = [], seenSlot = {};
+  active.forEach(function(e){
+    var sk = e.date + "|" + e.pair;
+    if(seenSlot[sk]){
+      if(seenSlot[sk].groups.indexOf(e.group) === -1) seenSlot[sk].groups.push(e.group);
+    } else {
+      var obj = {
+        date:e.date, pair:e.pair, startStr:e.startStr, endStr:e.endStr,
+        startMs:e.startMs, endMs:e.endMs, subject:e.subject,
+        rooms:e.rooms, place:e.place, campus:e.campus, groups:[e.group]
+      };
+      seenSlot[sk] = obj;
+      bySlot.push(obj);
+    }
+  });
+  var nowMs = NOW.getTime();
+  var current = null, next = null;
+  for(var i=0;i<bySlot.length;i++){
+    if(bySlot[i].startMs <= nowMs && nowMs < bySlot[i].endMs){ current = bySlot[i]; break; }
+  }
+  for(var j=0;j<bySlot.length;j++){
+    if(bySlot[j].startMs > nowMs){ next = bySlot[j]; break; }
+  }
+  function windowsForDate(dIso){
+    var daySlots = bySlot.filter(function(x){ return x.date === dIso; }).sort(function(a,b){ return a.pair - b.pair; });
+    if(daySlots.length < 2) return {count:daySlots.length, wins:[], span:daySlots.length ? (daySlots[0].startStr + "–" + daySlots[daySlots.length-1].endStr) : ""};
+    var wins = [];
+    for(var k=0;k<daySlots.length-1;k++){
+      var a = daySlots[k], b = daySlots[k+1];
+      if(b.pair - a.pair > 1){
+        var missing = [];
+        for(var p=a.pair+1;p<b.pair;p++) missing.push(p);
+        wins.push({
+          pairs: missing.join(", ") + " пара",
+          time: a.endStr + "–" + b.startStr,
+          before: (a.rooms.length ? "каб. " + a.rooms.join("/") + " " : "") + "(" + a.place + ")",
+          after: (b.rooms.length ? "каб. " + b.rooms.join("/") + " " : "") + "(" + b.place + ")"
+        });
+      }
+    }
+    return {count:daySlots.length, wins:wins, span:daySlots[0].startStr + "–" + daySlots[daySlots.length-1].endStr};
+  }
+  return {current:current, next:next, todayWin:windowsForDate(TODAY_ISO), tmrwWin:windowsForDate(TMRW_ISO)};
+}
+
+function getCommuteMins(entry){
+  if(entry && entry.place){
+    if(entry.place.indexOf("Уч.3") !== -1 && entry.place.indexOf("Уч.1") === -1) return +CFG.travelUch3 || 15;
+    if(entry.place.indexOf("Уч.1") !== -1) return +CFG.travelUch1 || 20;
+  }
+  if(entry && entry.campus === "uch3") return +CFG.travelUch3 || 15;
+  if(entry && entry.campus === "uch1") return +CFG.travelUch1 || 20;
+  return +CFG.travelOther || 45;
+}
+
+function renderMyHero(){
+  var gr = DB.groups[CFG.group];
+  if(!gr) return "";
+  var nowMs = NOW.getTime();
+  var active = gr.entries.filter(function(e){ return !e.cancelled; });
+  var cur = null, nxt = null;
+  for(var i=0;i<active.length;i++){
+    if(active[i].startMs <= nowMs && nowMs < active[i].endMs){ cur = active[i]; break; }
+  }
+  for(var j=0;j<active.length;j++){
+    if(active[j].startMs > nowMs){ nxt = active[j]; break; }
+  }
+  var wNow = weatherSummary(PAYLOAD.weather, 0);
+  var wTmrw = weatherSummary(PAYLOAD.weather, 1);
+
+  if(cur){
+    var p = pickRooms(cur.rooms, true);
+    var rm = p.rooms.length ? ("каб. " + p.rooms.join("/")) : "";
+    return '<div class="hero"><div class="row"><span class="hero-label">● Сейчас · ' + cur.pair + ' пара · ост. ' + humanMins(cur.endMs - nowMs) + '</span>'
+      + (wNow ? '<span class="pill">' + esc(wNow) + '</span>' : '') + '</div>'
+      + '<div class="hero-main">' + esc(cur.subject) + '</div>'
+      + '<div class="hero-sub">' + cur.startStr + '–' + cur.endStr + (rm ? ' · ' + esc(rm) : '') + (cur.place ? ' · ' + esc(cur.place) : '')
+      + (nxt && nxt.date === cur.date ? ('<br>Дальше: ' + nxt.pair + ' п. ' + esc(nxt.subject) + ' (' + nxt.startStr + ')') : '') + '</div></div>';
+  }
+  if(nxt){
+    var dayList = active.filter(function(x){ return x.date === nxt.date; });
+    var isFirst = dayList.length && dayList[0].startMs === nxt.startMs;
+    var pN = pickRooms(nxt.rooms, true);
+    var rmN = pN.rooms.length ? ("каб. " + pN.rooms.join("/")) : "";
+    var leaveLine = "";
+    var wStr = nxt.date === TODAY_ISO ? wNow : (nxt.date === TMRW_ISO ? wTmrw : wNow);
+    if(isFirst && (nxt.date === TODAY_ISO || nxt.date === TMRW_ISO)){
+      var mins = getCommuteMins(nxt);
+      var leaveAt = new Date(nxt.startMs - mins * 60000);
+      if(nxt.date === TODAY_ISO){
+        leaveLine = (NOW >= leaveAt ? "🏃 Пора выходить! (в " + fmtHM(leaveAt) + ")" : "🚶 Выходи в " + fmtHM(leaveAt));
+      } else {
+        leaveLine = "🚶 Завтра выход в " + fmtHM(leaveAt);
+      }
+    }
+    var dLbl = nxt.date === TODAY_ISO ? "Сегодня" : (nxt.date === TMRW_ISO ? "Завтра" : fmtDM(parseIso(nxt.date)));
+    return '<div class="hero"><div class="row"><span class="hero-label">' + (leaveLine ? esc(leaveLine) : ('Ближайшая · ' + dLbl)) + '</span>'
+      + (wStr ? '<span class="pill">' + esc(wStr) + '</span>' : '') + '</div>'
+      + '<div class="hero-main">' + nxt.pair + ' п. · ' + esc(nxt.subject) + '</div>'
+      + '<div class="hero-sub">' + dLbl + ', ' + nxt.startStr + '–' + nxt.endStr + (rmN ? ' · ' + esc(rmN) : '') + (nxt.place ? ' · ' + esc(nxt.place) : '') + '</div></div>';
+  }
+  return wNow ? '<div class="hero"><div class="row"><span class="hero-label">Ближайших пар нет 🎉</span><span class="pill">' + esc(wNow) + '</span></div></div>' : '';
+}
+
+// ─── Состояние интерфейса ───
+var STATE = {
+  tab: "my",
+  query: "",
+  campus: "all",
+  weekIdx: 0,
+  detail: null,
+  history: [],
+  onlyMyRepl: false,
+  onlyMyExams: false,
+  onlyMyTeachers: false,
+  onlyMySubjects: false,
+  dismissedAlerts: {},
+  showSettings: false,
+  modalCampus: "all",
+  modalQuery: "",
+  modalDraft: null
+};
+
+function openDetail(type, id){
+  if(STATE.detail) STATE.history.push(STATE.detail);
+  STATE.detail = {type:type, id:id};
+  window.scrollTo(0, 0);
+  render();
+}
+function goBack(){
+  STATE.detail = STATE.history.length ? STATE.history.pop() : null;
+  window.scrollTo(0, 0);
+  render();
+}
+
+function renderTabs(){
+  var list = [
+    ["my","Моё"],
+    ["repl","Замены"],
+    ["teachers","Преподы"],
+    ["subjects","Предметы"],
+    ["groups","Группы"],
+    ["exams","Экзамены"]
+  ];
+  var h = "";
+  list.forEach(function(it){
+    var id = it[0], lbl = it[1];
+    var badge = (id === "repl" && MY.replCount > 0) ? '<span class="tab-badge">' + MY.replCount + '</span>' : '';
+    h += '<button class="tab' + (STATE.tab === id && !STATE.detail ? ' active' : '') + '" data-tab="' + id + '">' + lbl + badge + '</button>';
+  });
+  document.getElementById("tabsBar").innerHTML = h;
+  document.querySelectorAll("#tabsBar .tab").forEach(function(btn){
+    btn.onclick = function(){
+      STATE.tab = this.getAttribute("data-tab");
+      STATE.detail = null;
+      STATE.history = [];
+      render();
+    };
+  });
+}
+
+function renderCampusChips(){
+  var items = [["all","Все"],["uch1","Уч. 1/5"],["uch3","Уч. 3"],["kamen","Камень"],["baskov","Басков"]];
+  return '<div class="chips">' + items.map(function(it){
+    return '<button class="chip' + (STATE.campus === it[0] ? ' active' : '') + '" data-campus="' + it[0] + '">' + it[1] + '</button>';
+  }).join("") + '</div>';
+}
+
+function renderWeekChips(){
+  if(DB.weeksList.length <= 1) return "";
+  return '<div class="chips">' + DB.weeksList.map(function(ws, i){
+    var mon = parseIso(ws), sat = addDays(mon, 5);
+    var lbl = (i === 0 ? "Текущая" : (i === 1 ? "След." : "Нед. " + (i+1))) + " · " + fmtDM(mon) + "–" + fmtDM(sat);
+    return '<button class="chip' + (STATE.weekIdx === i ? ' active' : '') + '" data-wk="' + i + '">' + lbl + '</button>';
+  }).join("") + '</div>';
+}
+
+function renderLegend(){
+  if(!CFG.group) return "";
+  return '<div class="legend">'
+    + '<span><span class="lg-dot" style="background:var(--mint);"></span>у ' + esc(CFG.group) + ' сейчас</span>'
+    + '<span><span class="lg-dot" style="background:var(--arch);"></span>было у ' + esc(CFG.group) + ' (архив)</span>'
+    + '</div>';
+}
+
+function renderLessonCard(e, opts){
+  opts = opts || {};
+  var nowMs = NOW.getTime();
+  var isCur = !e.cancelled && e.startMs <= nowMs && nowMs < e.endMs;
+  var isMine = CFG.group && e.group === CFG.group;
+  var p = pickRooms(e.rooms, isMine && !opts.showGroup);
+  var rMeta = p.picked ? resolveRoomMeta(p.rooms, e.sourceCampus) : {place: e.place};
+
+  var cls = "lesson" + (isCur ? " cur" : "") + (opts.showGroup && isMine ? " mine-active" : "") + (e.cancelled ? " cancelled" : "");
+  var h = '<div class="' + cls + '"><div class="lesson-top"><div><span class="l-num">' + e.pair + '</span>';
+  if(e.changed) h += '⚠️ ';
+  h += '<span class="link-subj" data-subj="' + esc(e.subjKey) + '" style="font-weight:700;cursor:pointer;">' + esc(e.subject) + '</span>';
+  if(e.cancelled) h += ' <span class="pill coral">ОТМЕНА</span>';
+  h += '</div><div class="l-time">' + e.startStr + '–' + e.endStr + '</div></div>';
+  h += '<div class="l-meta">';
+  if(p.rooms.length) h += '<span class="pill gold">каб. ' + esc(p.rooms.join("/")) + '</span>';
+  if(p.picked) h += '<span class="pill blue">' + p.picked + ' подгр.</span>';
+  if(rMeta.place) h += '<span class="pill">' + esc(rMeta.place) + '</span>';
+  if(opts.showGroup) h += '<span class="link-tag' + (isMine ? ' mint' : '') + '" data-group="' + esc(e.group) + '">👥 ' + esc(e.group) + (isMine ? ' ★' : '') + '</span>';
+  if(opts.showTeachers && e.teachers && e.teachers.length){
+    e.teachers.forEach(function(tn){
+      var tr = teacherRelation(tn);
+      var tCls = tr === "active" ? " mint" : (tr === "archive" ? " arch" : "");
+      h += '<span class="link-tag' + tCls + '" data-teacher="' + esc(tn) + '">👤 ' + esc(tn) + '</span>';
+    });
+  }
+  if(e.was) h += '<span class="muted">было: ' + esc(e.was) + '</span>';
+  h += '</div></div>';
+  return h;
+}
+
+function renderScheduleByDays(entries, opts){
+  var wkStart = DB.weeksList[STATE.weekIdx] || DB.weeksList[0];
+  if(!wkStart) return '<div class="empty">Нет расписания на эту неделю</div>';
+  var mon = parseIso(wkStart);
+  var wkEntries = entries.filter(function(e){ return e.weekStart === wkStart; });
+  if(!wkEntries.length) return '<div class="empty">На неделе с ' + fmtDM(mon) + ' пар нет</div>';
+
+  var h = "";
+  for(var d=0;d<6;d++){
+    var dDate = addDays(mon, d), dIso = toIso(dDate);
+    var list = wkEntries.filter(function(e){ return e.date === dIso; }).sort(function(a,b){ return a.pair - b.pair; });
+    if(!list.length && opts && opts.hideEmptyDays) continue;
+    var isToday = dIso === TODAY_ISO;
+    h += '<div class="day-head' + (isToday ? ' today' : '') + '"><span>' + DAY_FULL[d] + ' · ' + fmtDM(dDate) + (isToday ? ' (сегодня)' : '') + '</span><span>' + (list.length ? list.length + ' п.' : 'выходной') + '</span></div>';
+    if(!list.length) h += '<div class="muted" style="padding:2px 4px 6px;">Пар нет</div>';
+    else list.forEach(function(e){ h += renderLessonCard(e, opts); });
+  }
+  return h;
+}
+
+function renderAlerts(){
+  if(!DB.alerts || !DB.alerts.length) return "";
+  return DB.alerts.filter(function(a){ return !STATE.dismissedAlerts[a.id]; }).map(function(a){
+    return '<div class="alert-box"><div style="flex:1;"><div style="font-weight:700;color:var(--gold);">🆕 Новый раздел на сайте</div>'
+      + '<div style="font-size:12.5px;margin-top:2px;">' + esc(a.text) + '</div></div>'
+      + '<button class="btn" data-dismiss="' + esc(a.id) + '" style="padding:4px 8px;">✕</button></div>';
+  }).join("");
+}
+
+function renderTeacherRow(tc){
+  var rel = teacherRelation(tc.name);
+  var cls = "card clickable" + (rel === "active" ? " mine-active" : (rel === "archive" ? " mine-arch" : ""));
+  var info = teacherLiveInfo(tc);
+  var cNames = Object.keys(tc.campuses).map(function(c){ return campusInfo(c).short; }).join(" · ");
+
+  var ourNote = "";
+  if(rel === "active"){
+    var aSubjs = Object.keys(MY.activeTeachers[tc.name].subjects).map(function(k){ return MY.activeTeachers[tc.name].subjects[k]; });
+    ourNote = '<div style="margin-top:4px;font-size:12px;color:var(--mint);font-weight:600;">★ У нас ведёт: ' + esc(aSubjs.join(", ") || "—") + '</div>';
+  } else if(rel === "archive"){
+    var hInfo = MY.histTeachers[tc.name];
+    var hSubjs = Object.keys(hInfo.subjects).map(function(k){ return hInfo.subjects[k].name; });
+    ourNote = '<div style="margin-top:4px;font-size:12px;color:var(--arch);font-weight:600;">🕓 Вёл у нас: ' + esc(hSubjs.join(", ")) + (hInfo.lastDate ? (' (до ' + fmtDMY(hInfo.lastDate) + ')') : '') + '</div>';
+  }
+
+  var allSubjNames = [];
+  Object.keys(tc.subjects).forEach(function(k){ allSubjNames.push(tc.subjects[k]); });
+  if(!allSubjNames.length){
+    Object.keys(tc.histSubjects).forEach(function(k){ allSubjNames.push(tc.histSubjects[k].name); });
+  }
+
+  var badge = "";
+  if(info.current){
+    badge = '<span class="pill mint"><span class="dot-live"></span>каб. ' + esc(info.current.rooms.join("/") || "?") + ' · ' + esc(info.current.place) + '</span>';
+  } else if(info.next && info.next.date === TODAY_ISO){
+    badge = '<span class="pill gold"><span class="dot-soon"></span>в ' + info.next.startStr + ' · каб. ' + esc(info.next.rooms.join("/") || "?") + '</span>';
+  } else if(tc.isArchive){
+    badge = '<span class="pill arch">АРХИВ</span>';
+  } else if(rel === "active"){
+    badge = '<span class="pill mint">НАШ</span>';
+  } else if(rel === "archive"){
+    badge = '<span class="pill arch">БЫЛ У НАС</span>';
+  }
+
+  return '<div class="' + cls + '" data-open-teacher="' + esc(tc.name) + '">'
+    + '<div class="row"><div class="title">👤 ' + esc(tc.name) + '</div>' + badge + '</div>'
+    + ourNote
+    + '<div class="muted" style="margin-top:4px;">' + esc(cNames) + (allSubjNames.length ? ' · ' + esc(allSubjNames.slice(0,3).join(", ")) : '') + '</div></div>';
+}
+
+function renderSubjectRow(sb){
+  var rel = subjRelation(sb.key);
+  var cls = "card clickable" + (rel === "active" ? " mine-active" : (rel === "archive" ? " mine-arch" : ""));
+  var cNames = Object.keys(sb.campuses).map(function(c){ return campusInfo(c).short; }).join(" · ");
+  var activeTCnt = Object.keys(sb.teachers).length;
+  var totalTCnt = Object.keys(Object.assign({}, sb.teachers, sb.histTeachers)).length;
+
+  var ourNote = "";
+  if(rel === "active"){
+    var tNow = Object.keys(MY.activeSubj[sb.key].teachers);
+    ourNote = '<div style="margin-top:4px;font-size:12px;color:var(--mint);font-weight:600;">★ У нас: ' + esc(tNow.join(", ") || "препод не указан") + '</div>';
+  } else if(rel === "archive"){
+    var hItem = MY.histSubj[sb.key];
+    var tOld = Object.keys(hItem.t || {});
+    ourNote = '<div style="margin-top:4px;font-size:12px;color:var(--arch);font-weight:600;">🕓 Было у нас: ' + esc(tOld.join(", ") || "препод не указан") + (hItem.l ? (' · до ' + fmtDMY(hItem.l)) : '') + '</div>';
+  }
+
+  var badge = rel === "active"
+    ? '<span class="pill mint">МОЙ</span>'
+    : (rel === "archive"
+        ? '<span class="pill arch">БЫЛ У НАС</span>'
+        : (sb.isArchive ? '<span class="pill arch">АРХИВ</span>' : '<span class="pill blue">' + activeTCnt + ' преп.</span>'));
+
+  var meta = (cNames ? cNames + ' · ' : '')
+    + (sb.entries.length ? ('пар: ' + sb.entries.length) : ('в архиве' + (sb.lastHistDate ? ' до ' + fmtDMY(sb.lastHistDate) : '')))
+    + (totalTCnt ? (' · преп.: ' + totalTCnt) : '')
+    + (sb.exams.length ? (' · экз.: ' + sb.exams.length) : '');
+
+  return '<div class="' + cls + '" data-open-subj="' + esc(sb.key) + '">'
+    + '<div class="row"><div class="title">📚 ' + esc(sb.name) + '</div>' + badge + '</div>'
+    + ourNote
+    + '<div class="muted" style="margin-top:4px;">' + esc(meta) + '</div></div>';
+}
+
+function renderGroupRow(gr){
+  var isMine = CFG.group && gr.name === CFG.group;
+  var cls = "card clickable" + (isMine ? " mine" : "");
+  return '<div class="' + cls + '" data-open-group="' + esc(gr.name) + '">'
+    + '<div class="row"><div class="title">👥 ' + esc(gr.name) + (isMine ? ' <span class="pill gold">МОЯ</span>' : '') + '</div><span class="pill">' + esc(campusInfo(gr.campus).short) + '</span></div>'
+    + '<div class="muted" style="margin-top:4px;">' + (gr.entries.length ? ('Пар: ' + gr.entries.length) : 'Только архив') + (gr.exams.length ? (' · экз.: ' + gr.exams.length) : '') + '</div></div>';
+}
+
+function renderGlobalSearch(q){
+  var ql = q.toLowerCase();
+  var tSort = function(a, b){
+    var ra = teacherRelation(a) === "active" ? 2 : (teacherRelation(a) === "archive" ? 1 : 0);
+    var rb = teacherRelation(b) === "active" ? 2 : (teacherRelation(b) === "archive" ? 1 : 0);
+    if(ra !== rb) return rb - ra;
+    return a.localeCompare(b, "ru");
+  };
+  var sSort = function(a, b){
+    var ra = subjRelation(a) === "active" ? 2 : (subjRelation(a) === "archive" ? 1 : 0);
+    var rb = subjRelation(b) === "active" ? 2 : (subjRelation(b) === "archive" ? 1 : 0);
+    if(ra !== rb) return rb - ra;
+    return DB.subjects[a].name.localeCompare(DB.subjects[b].name, "ru");
+  };
+
+  var tMatches = Object.keys(DB.teachers).filter(function(k){
+    var tc = DB.teachers[k];
+    if(!CFG.showArchive && tc.isArchive) return false;
+    return k.toLowerCase().indexOf(ql) !== -1;
+  }).sort(tSort).slice(0, 12);
+
+  var sMatches = Object.keys(DB.subjects).filter(function(k){
+    var sb = DB.subjects[k];
+    if(!CFG.showArchive && sb.isArchive && !subjRelation(k)) return false;
+    return sb.name.toLowerCase().indexOf(ql) !== -1;
+  }).sort(sSort).slice(0, 15);
+
+  var gMatches = Object.keys(DB.groups).filter(function(k){
+    return k.toLowerCase().indexOf(ql) !== -1;
+  }).sort().slice(0, 10);
+
+  if(!tMatches.length && !sMatches.length && !gMatches.length){
+    return '<div class="empty">Ничего не найдено по запросу «' + esc(q) + '»</div>';
+  }
+  var h = renderLegend();
+  if(sMatches.length){
+    h += '<div class="sec-title">Предметы (' + sMatches.length + ')</div>';
+    sMatches.forEach(function(sk){ h += renderSubjectRow(DB.subjects[sk]); });
+  }
+  if(tMatches.length){
+    h += '<div class="sec-title">Преподаватели (' + tMatches.length + ')</div>';
+    tMatches.forEach(function(tn){ h += renderTeacherRow(DB.teachers[tn]); });
+  }
+  if(gMatches.length){
+    h += '<div class="sec-title">Группы (' + gMatches.length + ')</div>';
+    gMatches.forEach(function(gn){ h += renderGroupRow(DB.groups[gn]); });
+  }
+  return h;
+}
+
+// ─── Вкладка «Замены» ───
+function renderReplCard(it, isPast){
+  var pt = PAIR_TIMES[(it.pair || 1) - 1];
+  var timeStr = pt ? (pt[0] + "–" + pt[1]) : "";
+  var h = '<div class="card' + (it.isMine ? ' mine' : '') + (isPast ? ' past-item' : '') + '">';
+  h += '<div class="row"><div><span class="l-num">' + it.pair + ' пара</span>' + (timeStr ? '<span class="l-time">' + timeStr + '</span>' : '') + '</div>';
+  h += it.kind === "room" ? '<span class="pill blue">🚪 КАБИНЕТ</span>' : (it.cancelled ? '<span class="pill coral">❌ ОТМЕНА</span>' : '<span class="pill gold">⚠️ ЗАМЕНА</span>');
+  h += '</div>';
+
+  if(it.kind === "room"){
+    var sKey = findSubjKey(it.now);
+    h += '<div style="margin-top:6px;font-weight:700;font-size:14.5px;">→ каб. ' + esc(it.room || "—")
+      + (it.now ? (' · ' + (sKey ? '<span class="link-subj" data-subj="' + esc(sKey) + '" style="cursor:pointer;color:var(--blue);">' + esc(it.now) + '</span>' : esc(it.now))) : '') + '</div>';
+  } else if(it.cancelled){
+    h += '<div style="margin-top:6px;font-weight:700;font-size:14px;color:var(--coral);">Пара отменена</div>';
+    if(it.was || it.wasTeacher){
+      h += '<div class="was-line">было: <s>' + esc(it.was || "—") + '</s>' + (it.wasTeacher ? (' · ' + esc(it.wasTeacher)) : '') + '</div>';
+    }
+  } else {
+    var nKey = findSubjKey(it.now);
+    h += '<div style="margin-top:6px;font-weight:700;font-size:14.5px;">'
+      + (nKey ? '<span class="link-subj" data-subj="' + esc(nKey) + '" style="cursor:pointer;">' + esc(it.now) + '</span>' : esc(it.now || "—")) + '</div>';
+    if(it.was || it.wasTeacher){
+      h += '<div class="was-line">было: <s>' + esc(it.was || "—") + '</s>' + (it.wasTeacher ? (' · ' + esc(it.wasTeacher)) : '') + '</div>';
+    }
+  }
+
+  h += '<div class="l-meta">';
+  if(it.isMine) h += '<span class="pill gold">МОЯ</span>';
+  var gKey = it.group && DB.groups[it.group] ? it.group : findGroupKey(it.groupRaw, it.campus);
+  var gLabel = gKey || it.groupRaw || "";
+  if(gLabel) h += gKey ? '<span class="link-tag" data-group="' + esc(gKey) + '">👥 ' + esc(gLabel) + '</span>' : '<span class="pill">👥 ' + esc(gLabel) + '</span>';
+  if(it.room && it.kind !== "room") h += '<span class="pill gold">каб. ' + esc(it.room) + '</span>';
+  if(it.place) h += '<span class="pill">' + esc(it.place) + '</span>';
+  var tRaw = it.nowTeacher || (it.cancelled ? it.wasTeacher : "");
+  if(tRaw){
+    var tKey = findTeacherKey(tRaw);
+    var tr = tKey ? teacherRelation(tKey) : "";
+    var tCls = tr === "active" ? " mint" : (tr === "archive" ? " arch" : "");
+    h += tKey ? '<span class="link-tag' + tCls + '" data-teacher="' + esc(tKey) + '">👤 ' + esc(tKey) + '</span>' : '<span class="pill">👤 ' + esc(tRaw) + '</span>';
+  }
+  h += '</div></div>';
+  return h;
+}
+
+function renderReplacementsTab(ql){
+  var h = renderCampusChips();
+  if(CFG.group){
+    h += '<div class="chips"><button class="chip' + (STATE.onlyMyRepl ? ' active' : '') + '" id="myReplBtn">Только ' + esc(CFG.group) + '</button></div>';
+  }
+  var filtered = DB.replItems.filter(function(it){
+    if(STATE.campus !== "all" && it.realCampuses.indexOf(STATE.campus) === -1) return false;
+    if(STATE.onlyMyRepl && !it.isMine) return false;
+    if(!ql) return true;
+    var hay = [it.group, it.groupRaw, it.was, it.wasTeacher, it.now, it.nowTeacher, it.room, it.place, campusInfo(it.campus).name].join(" ").toLowerCase();
+    return hay.indexOf(ql) !== -1;
+  });
+  if(!filtered.length){
+    return h + '<div class="empty">' + (DB.replItems.length ? "По фильтру замен не найдено" : "Замен пока нет 🎉") + '</div>';
+  }
+  var byDate = {};
+  filtered.forEach(function(it){ (byDate[it.date] = byDate[it.date] || []).push(it); });
+  var up = Object.keys(byDate).filter(function(d){ return d >= TODAY_ISO; }).sort();
+  var past = Object.keys(byDate).filter(function(d){ return d < TODAY_ISO; }).sort().reverse();
+
+  function renderDay(dIso, isPast){
+    var dObj = parseIso(dIso);
+    var wd = DAY_FULL_BY_JS[dObj.getDay()] || "";
+    var tag = dIso === TODAY_ISO ? " (сегодня)" : (dIso === TMRW_ISO ? " (завтра)" : "");
+    var list = byDate[dIso].slice().sort(function(a,b){
+      if(a.isMine !== b.isMine) return a.isMine ? -1 : 1;
+      if(a.pair !== b.pair) return a.pair - b.pair;
+      return (a.group || a.groupRaw).localeCompare(b.group || b.groupRaw, "ru");
+    });
+    return '<div class="day-head' + (dIso === TODAY_ISO ? ' today' : '') + '"><span>' + wd + ' · ' + fmtDM(dObj) + tag + '</span><span>' + list.length + '</span></div>'
+      + list.map(function(it){ return renderReplCard(it, isPast); }).join("");
+  }
+  up.forEach(function(d){ h += renderDay(d, false); });
+  if(past.length){
+    h += up.length ? '<div class="past-divider">Прошедшие на этой неделе</div>' : '<div class="muted" style="margin:2px 2px 6px;">Актуальных замен нет — ниже прошедшие</div>';
+    past.forEach(function(d){ h += renderDay(d, true); });
+  }
+  return h;
+}
+
+// ─── Детальные карточки ───
+function renderTeacherDetail(name){
+  var tc = DB.teachers[name];
+  if(!tc) return '<div class="empty">Преподаватель не найден</div>';
+  var rel = teacherRelation(tc.name);
+  var info = teacherLiveInfo(tc);
+  var h = '<div class="back-bar"><button class="btn" id="backBtn">← Назад</button><div class="title">👤 ' + esc(tc.name) + '</div>'
+    + (rel === "active" ? '<span class="pill mint">НАШ</span>' : (rel === "archive" ? '<span class="pill arch">ВЁЛ У НАС</span>' : '')) + '</div>';
+
+  // Блок связи с нашей группой
+  if(rel){
+    var boxCls = rel === "active" ? "our-box" : "our-box arch-only";
+    h += '<div class="' + boxCls + '"><div class="our-title">' + (rel === "active" ? '★ У вашей группы ' : '🕓 Вёл у вашей группы ') + esc(CFG.group) + '</div>';
+    if(MY.activeTeachers[tc.name]){
+      var aL = Object.keys(MY.activeTeachers[tc.name].subjects).map(function(sk){
+        return '<span class="link-tag mint" data-subj="' + esc(sk) + '">📚 ' + esc(MY.activeTeachers[tc.name].subjects[sk]) + '</span>';
+      }).join(" ");
+      h += '<div class="status-line">Сейчас: ' + aL + '</div>';
+    }
+    if(MY.histTeachers[tc.name]){
+      var hSub = MY.histTeachers[tc.name].subjects;
+      var hLines = Object.keys(hSub).filter(function(sk){
+        return !MY.activeTeachers[tc.name] || !MY.activeTeachers[tc.name].subjects[sk];
+      }).map(function(sk){
+        return '<span class="link-tag arch" data-subj="' + esc(sk) + '">📚 ' + esc(hSub[sk].name) + (hSub[sk].lastDate ? ' · до ' + fmtDMY(hSub[sk].lastDate) : '') + '</span>';
+      });
+      if(hLines.length) h += '<div class="status-line">В архиве: ' + hLines.join(" ") + '</div>';
+    }
+    h += '</div>';
+  }
+
+  // Где поймать сейчас
+  if(tc.entries.length){
+    h += '<div class="status-box">';
+    if(info.current){
+      h += '<div class="status-line"><span class="dot-live"></span><strong>Сейчас (' + info.current.pair + ' п., ост. ' + humanMins(info.current.endMs - NOW.getTime()) + '):</strong> '
+        + esc(info.current.subject) + ' · <strong>каб. ' + esc(info.current.rooms.join("/") || "—") + '</strong> (' + esc(info.current.place) + ') · гр. ' + esc(info.current.groups.join(", ")) + '</div>';
+    } else {
+      h += '<div class="status-line">⚪ <strong>Прямо сейчас пары нет</strong></div>';
+    }
+    if(info.next){
+      var dLbl = info.next.date === TODAY_ISO ? "Сегодня" : (info.next.date === TMRW_ISO ? "Завтра" : fmtDM(parseIso(info.next.date)));
+      h += '<div class="status-line">⏭ <strong>Ближайшая:</strong> ' + dLbl + ', ' + info.next.pair + ' п. (' + info.next.startStr + '–' + info.next.endStr + ') · каб. '
+        + esc(info.next.rooms.join("/") || "—") + ' (' + esc(info.next.place) + ') · гр. ' + esc(info.next.groups.join(", ")) + '</div>';
+    }
+    var winBlock = function(label, w){
+      if(!w.count) return '<div class="status-line muted">🪟 <strong>' + label + ':</strong> пар нет</div>';
+      if(!w.wins.length) return '<div class="status-line">🪟 <strong>Окна ' + label.toLowerCase() + ':</strong> нет (' + w.span + ')</div>';
+      return '<div class="status-line">🪟 <strong>Окна ' + label.toLowerCase() + ':</strong><br>'
+        + w.wins.map(function(x){ return '<strong>' + x.time + '</strong> (' + x.pairs + ') · до: ' + esc(x.before) + ' → после: ' + esc(x.after); }).join('<br>') + '</div>';
+    };
+    h += winBlock("Сегодня", info.todayWin);
+    h += winBlock("Завтра", info.tmrwWin);
+    h += '</div>';
+  } else {
+    h += '<div class="card"><div class="muted">Сейчас у этого преподавателя нет пар в актуальном расписании — данные из архива GitHub.</div></div>';
+  }
+
+  var allSubKeys = Object.keys(Object.assign({}, tc.subjects, tc.histSubjects));
+  if(allSubKeys.length){
+    h += '<div class="sec-title">Все предметы преподавателя</div><div class="chips">';
+    allSubKeys.forEach(function(sk){
+      var isAct = !!tc.subjects[sk];
+      var sName = tc.subjects[sk] || tc.histSubjects[sk].name;
+      var sRel = subjRelation(sk);
+      var tagCls = sRel === "active" ? " mint" : (sRel === "archive" ? " arch" : "");
+      h += '<span class="link-tag' + tagCls + '" data-subj="' + esc(sk) + '">📚 ' + esc(sName) + (isAct ? '' : ' (архив)') + '</span>';
+    });
+    h += '</div>';
+  }
+  var topRooms = Object.keys(tc.rooms).sort(function(a,b){ return tc.rooms[b] - tc.rooms[a]; }).slice(0, 8);
+  var cNames = Object.keys(tc.campuses).map(function(c){ return campusInfo(c).name; }).join(", ");
+  h += '<div class="muted" style="margin-bottom:8px;">📍 ' + esc(cNames) + (topRooms.length ? ' · частые каб.: ' + esc(topRooms.join(", ")) : '') + '</div>';
+
+  if(tc.exams.length){
+    h += '<div class="sec-title">Экзамены и консультации</div>';
+    tc.exams.forEach(function(ex){ h += renderExamCard(ex); });
+  }
+  if(tc.entries.length){
+    h += '<div class="sec-title">Расписание преподавателя</div>';
+    h += renderWeekChips();
+    h += renderScheduleByDays(tc.entries, {showGroup:true, showTeachers:false, hideEmptyDays:true});
+  }
+  return h;
+}
+
+function renderSubjectDetail(subjKey){
+  var sb = DB.subjects[subjKey];
+  if(!sb) return '<div class="empty">Предмет не найден</div>';
+  var rel = subjRelation(subjKey);
+  var h = '<div class="back-bar"><button class="btn" id="backBtn">← Назад</button><div class="title">📚 ' + esc(sb.name) + '</div>'
+    + (rel === "active" ? '<span class="pill mint">МОЙ</span>' : (rel === "archive" ? '<span class="pill arch">БЫЛ У НАС</span>' : '')) + '</div>';
+
+  // Выделенный блок: кто ведёт/вёл предмет у МОЕЙ группы
+  if(rel){
+    var boxCls = rel === "active" ? "our-box" : "our-box arch-only";
+    h += '<div class="' + boxCls + '"><div class="our-title">' + (rel === "active" ? '★ У вашей группы ' : '🕓 Было у вашей группы ') + esc(CFG.group) + '</div>';
+    if(MY.activeSubj[subjKey]){
+      var tNow = Object.keys(MY.activeSubj[subjKey].teachers);
+      h += '<div class="status-line">Сейчас: ' + (tNow.length ? tNow.map(function(tn){
+        return '<span class="link-tag mint" data-teacher="' + esc(tn) + '">👤 ' + esc(tn) + '</span>';
+      }).join(" ") : 'преподаватель не указан') + '</div>';
+    }
+    if(MY.histSubj[subjKey]){
+      var hi = MY.histSubj[subjKey];
+      var tHist = Object.keys(hi.t || {});
+      h += '<div class="status-line">' + (rel === "active" ? 'История: ' : 'Вёл: ')
+        + (tHist.length ? tHist.map(function(tn){
+          return '<span class="link-tag arch" data-teacher="' + esc(tn) + '">👤 ' + esc(tn) + (hi.t[tn] ? ' (до ' + fmtDMY(hi.t[tn]) + ')' : '') + '</span>';
+        }).join(" ") : 'преподаватель не был указан в PDF')
+        + (hi.l ? ('<div class="muted" style="margin-top:4px;">Последняя зафиксированная пара: ' + fmtDMY(hi.l) + '</div>') : '')
+        + '</div>';
+    }
+    h += '</div>';
+  }
+
+  // Все преподы по предмету (наши — сверху!)
+  var tAll = Object.keys(Object.assign({}, sb.teachers, sb.histTeachers));
+  tAll.sort(function(a, b){
+    var ra = teacherRelation(a) === "active" ? 2 : (teacherRelation(a) === "archive" ? 1 : 0);
+    var rb = teacherRelation(b) === "active" ? 2 : (teacherRelation(b) === "archive" ? 1 : 0);
+    if(ra !== rb) return rb - ra;
+    return (sb.teachers[b] || 0) - (sb.teachers[a] || 0) || a.localeCompare(b, "ru");
+  });
+  h += '<div class="sec-title">Преподаватели по предмету (' + tAll.length + ')</div>';
+  if(!tAll.length) h += '<div class="muted">Преподаватели не указаны в PDF</div>';
+  else tAll.forEach(function(tn){ if(DB.teachers[tn]) h += renderTeacherRow(DB.teachers[tn]); });
+
+  if(sb.exams.length){
+    h += '<div class="sec-title">Экзамены / консультации (' + sb.exams.length + ')</div>';
+    sb.exams.forEach(function(ex){ h += renderExamCard(ex); });
+  }
+  if(sb.entries.length){
+    h += '<div class="sec-title">Все пары по предмету</div>';
+    h += renderWeekChips();
+    h += renderScheduleByDays(sb.entries, {showGroup:true, showTeachers:true, hideEmptyDays:true});
+  } else {
+    h += '<div class="sec-title">Архив групп, у которых был предмет</div><div class="chips">';
+    Object.keys(sb.histGroups).sort().forEach(function(gn){
+      var isMine = CFG.group && gn === CFG.group;
+      h += '<span class="link-tag' + (isMine ? ' arch' : '') + '" data-group="' + esc(gn) + '">👥 ' + esc(gn) + (sb.histGroups[gn] ? ' · ' + fmtDMY(sb.histGroups[gn]) : '') + '</span>';
+    });
+    h += '</div>';
+  }
+  return h;
+}
+
+function renderGroupDetail(gname){
+  var gr = DB.groups[gname];
+  if(!gr) return '<div class="empty">Группа не найдена</div>';
+  var isMine = CFG.group && gr.name === CFG.group;
+  var h = '<div class="back-bar"><button class="btn" id="backBtn">← Назад</button><div class="title">👥 ' + esc(gr.name) + ' · ' + esc(campusInfo(gr.campus).short) + '</div>'
+    + (isMine ? '<span class="pill gold">МОЯ</span>' : '') + '</div>';
+  if(gr.exams.length || gr.examFiles.length){
+    h += '<div class="sec-title">Экзамены группы</div>';
+    gr.exams.forEach(function(ex){ h += renderExamCard(ex); });
+    gr.examFiles.forEach(function(ef){ h += renderExamFileCard(ef); });
+  }
+  if(gr.entries.length){
+    h += '<div class="sec-title">Расписание</div>';
+    h += renderWeekChips();
+    h += renderScheduleByDays(gr.entries, {showGroup:false, showTeachers:true, hideEmptyDays:false});
+  }
+  // Архивные предметы этой группы (которые уже ушли из расписания)
+  var activeKeys = {};
+  gr.entries.forEach(function(e){ if(!e.cancelled) activeKeys[e.subjKey] = true; });
+  var archKeys = Object.keys(gr.histMap || {}).filter(function(sk){ return !activeKeys[sk]; });
+  if(archKeys.length){
+    archKeys.sort(function(a,b){ return (gr.histMap[b].l || "").localeCompare(gr.histMap[a].l || ""); });
+    h += '<div class="past-divider">Архив прошлых предметов (' + archKeys.length + ')</div>';
+    archKeys.forEach(function(sk){
+      var item = gr.histMap[sk];
+      var ts = Object.keys(item.t || {});
+      h += '<div class="card clickable' + (isMine ? ' mine-arch' : '') + '" data-open-subj="' + esc(sk) + '">'
+        + '<div class="row"><div class="title">📚 ' + esc(item.n || sk) + '</div><span class="pill arch">до ' + fmtDMY(item.l) + '</span></div>'
+        + '<div class="muted" style="margin-top:4px;">Препод: ' + esc(ts.join(", ") || "не указан") + '</div></div>';
+    });
+  }
+  return h;
+}
+
+function renderExamCard(ex){
+  var d = parseIso(ex.date);
+  var badge = ex.kind === "consult" ? '<span class="pill blue">КОНСУЛЬТАЦИЯ</span>' : (ex.kind === "pm" ? '<span class="pill coral">ЭКЗАМЕН ПМ</span>' : '<span class="pill gold">ЭКЗАМЕН</span>');
+  var isMine = isMyGroupMatch(ex.group);
+  return '<div class="card' + (isMine ? ' mine' : '') + '"><div class="row"><div class="title">' + fmtDM(d) + (ex.time ? ' · ' + esc(ex.time) : '') + '</div>' + badge + '</div>'
+    + '<div style="margin-top:4px;font-weight:600;">' + esc(ex.title) + '</div>'
+    + '<div class="l-meta">'
+    + (isMine ? '<span class="pill gold">МОЯ</span>' : '')
+    + (ex.group ? '<span class="link-tag" data-group="' + esc(ex.group) + '">👥 ' + esc(ex.group) + '</span>' : '')
+    + (ex.rooms ? '<span class="pill gold">каб. ' + esc(ex.rooms) + '</span>' : '')
+    + ((ex._realPlace || ex.place) ? '<span class="pill">' + esc(ex._realPlace || ex.place) + '</span>' : '')
+    + (ex.teachers || []).map(function(tn){
+      var tr = teacherRelation(tn);
+      var tCls = tr === "active" ? " mint" : (tr === "archive" ? " arch" : "");
+      return '<span class="link-tag' + tCls + '" data-teacher="' + esc(tn) + '">👤 ' + esc(tn) + '</span>';
+    }).join("")
+    + '</div></div>';
+}
+
+function renderExamFileCard(ef){
+  return '<div class="card"><div class="row"><div><div class="title">📄 ' + esc(ef.title) + '</div>'
+    + '<div class="muted">' + esc(campusInfo(ef.campus).short) + (ef.group_hint ? ' · гр. ' + esc(ef.group_hint) : '') + '</div></div>'
+    + '<a class="btn" href="' + esc(ef.url) + '" target="_blank" rel="noopener">PDF ↗</a></div></div>';
+}
+
+// ─── Основной рендер ───
+function render(){
+  renderTabs();
+  var app = document.getElementById("app");
+  if(!PAYLOAD.all){
+    app.innerHTML = '<div class="empty">Не удалось загрузить расписание. Проверь интернет и нажми ↻.</div>';
+    return;
+  }
+  var q = STATE.query.trim();
+  var ql = q.toLowerCase();
+  var h = renderAlerts();
+
+  if(STATE.detail){
+    if(STATE.detail.type === "teacher") h += renderTeacherDetail(STATE.detail.id);
+    else if(STATE.detail.type === "subject") h += renderSubjectDetail(STATE.detail.id);
+    else if(STATE.detail.type === "group") h += renderGroupDetail(STATE.detail.id);
+  } else if(q && STATE.tab === "my"){
+    h += renderGlobalSearch(q);
+  } else if(STATE.tab === "my"){
+    var my = DB.groups[CFG.group];
+    if(!CFG.group){
+      h += '<div class="card"><div class="title">Выбери свою группу</div><div class="muted" style="margin:6px 0 10px;">Площадка и погода привяжутся автоматически, а твои предметы и преподы будут подсвечиваться.</div>'
+        + '<button class="btn primary" id="openPickerInline">Выбрать группу</button></div>';
+    } else if(!my){
+      h += '<div class="empty">Группа ' + esc(CFG.group) + ' не найдена. Выбери другую в ⚙️.</div>';
+    } else {
+      h += renderMyHero();
+      h += renderWeekChips();
+      h += renderScheduleByDays(my.entries, {showGroup:false, showTeachers:true, hideEmptyDays:false});
+      // Архивные предметы моей группы прямо внизу «Моё»
+      var aKeys = {};
+      my.entries.forEach(function(e){ if(!e.cancelled) aKeys[e.subjKey] = true; });
+      var myArch = Object.keys(my.histMap || {}).filter(function(sk){ return !aKeys[sk]; });
+      if(myArch.length && CFG.showArchive){
+        myArch.sort(function(a,b){ return (my.histMap[b].l || "").localeCompare(my.histMap[a].l || ""); });
+        h += '<div class="past-divider">Прошлые предметы группы (архив · ' + myArch.length + ')</div>';
+        myArch.forEach(function(sk){
+          var it = my.histMap[sk];
+          var ts = Object.keys(it.t || {});
+          h += '<div class="card clickable mine-arch" data-open-subj="' + esc(sk) + '">'
+            + '<div class="row"><div class="title">📚 ' + esc(it.n || sk) + '</div><span class="pill arch">до ' + fmtDMY(it.l) + '</span></div>'
+            + '<div class="muted" style="margin-top:4px;">Вёл: ' + esc(ts.join(", ") || "не указан") + '</div></div>';
+        });
+      }
+    }
+  } else if(STATE.tab === "repl"){
+    h += renderReplacementsTab(ql);
+  } else if(STATE.tab === "teachers"){
+    h += renderCampusChips();
+    if(CFG.group){
+      h += '<div class="chips"><button class="chip mint' + (STATE.onlyMyTeachers ? ' active' : '') + '" id="myTeachBtn">★ Только наши (с архивом)</button></div>';
+    }
+    h += renderLegend();
+    var list = Object.keys(DB.teachers).map(function(k){ return DB.teachers[k]; }).filter(function(tc){
+      var rel = teacherRelation(tc.name);
+      if(!CFG.showArchive && tc.isArchive && !rel) return false;
+      if(STATE.onlyMyTeachers && !rel) return false;
+      if(STATE.campus !== "all" && !tc.campuses[STATE.campus]) return false;
+      if(!ql) return true;
+      if(tc.name.toLowerCase().indexOf(ql) !== -1) return true;
+      var sAll = Object.keys(tc.subjects).map(function(k){ return tc.subjects[k].toLowerCase(); })
+        .concat(Object.keys(tc.histSubjects).map(function(k){ return tc.histSubjects[k].name.toLowerCase(); })).join(" ");
+      return sAll.indexOf(ql) !== -1;
+    }).sort(function(a,b){
+      var ra = teacherRelation(a.name) === "active" ? 2 : (teacherRelation(a.name) === "archive" ? 1 : 0);
+      var rb = teacherRelation(b.name) === "active" ? 2 : (teacherRelation(b.name) === "archive" ? 1 : 0);
+      if(ra !== rb) return rb - ra;
+      var ia = teacherLiveInfo(a), ib = teacherLiveInfo(b);
+      var sa = ia.current ? 2 : (ia.next && ia.next.date === TODAY_ISO ? 1 : 0);
+      var sb = ib.current ? 2 : (ib.next && ib.next.date === TODAY_ISO ? 1 : 0);
+      if(sa !== sb) return sb - sa;
+      return a.name.localeCompare(b.name, "ru");
+    });
+    if(!list.length) h += '<div class="empty">Преподаватели не найдены</div>';
+    else {
+      h += '<div class="muted" style="margin-bottom:8px;">Найдено: ' + list.length + ' (сначала ваши и те, кто сейчас на паре)</div>';
+      list.slice(0, 120).forEach(function(tc){ h += renderTeacherRow(tc); });
+    }
+  } else if(STATE.tab === "subjects"){
+    h += renderCampusChips();
+    if(CFG.group){
+      h += '<div class="chips"><button class="chip arch' + (STATE.onlyMySubjects ? ' active' : '') + '" id="mySubjBtn">★ Только мои (с архивом)</button></div>';
+    }
+    h += renderLegend();
+    var sList = Object.keys(DB.subjects).map(function(k){ return DB.subjects[k]; }).filter(function(sb){
+      var rel = subjRelation(sb.key);
+      if(!CFG.showArchive && sb.isArchive && !rel) return false;
+      if(STATE.onlyMySubjects && !rel) return false;
+      if(STATE.campus !== "all" && !sb.campuses[STATE.campus]) return false;
+      if(!ql) return true;
+      return sb.name.toLowerCase().indexOf(ql) !== -1;
+    }).sort(function(a,b){
+      var ra = subjRelation(a.key) === "active" ? 2 : (subjRelation(a.key) === "archive" ? 1 : 0);
+      var rb = subjRelation(b.key) === "active" ? 2 : (subjRelation(b.key) === "archive" ? 1 : 0);
+      if(ra !== rb) return rb - ra;
+      return a.name.localeCompare(b.name, "ru");
+    });
+    if(!sList.length) h += '<div class="empty">Предметы не найдены</div>';
+    else {
+      h += '<div class="muted" style="margin-bottom:8px;">Найдено предметов: ' + sList.length + '</div>';
+      sList.slice(0, 120).forEach(function(sb){ h += renderSubjectRow(sb); });
+    }
+  } else if(STATE.tab === "groups"){
+    h += renderCampusChips();
+    var gList = Object.keys(DB.groups).map(function(k){ return DB.groups[k]; }).filter(function(gr){
+      if(STATE.campus !== "all" && gr.campus !== STATE.campus) return false;
+      if(!ql) return true;
+      return gr.name.toLowerCase().indexOf(ql) !== -1;
+    }).sort(function(a,b){
+      if(a.name === CFG.group) return -1;
+      if(b.name === CFG.group) return 1;
+      return a.name.localeCompare(b.name, "ru");
+    });
+    if(!gList.length) h += '<div class="empty">Группы не найдены</div>';
+    else {
+      h += '<div class="muted" style="margin-bottom:8px;">Найдено групп: ' + gList.length + '</div>';
+      gList.forEach(function(gr){ h += renderGroupRow(gr); });
+    }
+  } else if(STATE.tab === "exams"){
+    h += renderCampusChips();
+    if(CFG.group){
+      h += '<div class="chips"><button class="chip' + (STATE.onlyMyExams ? ' active' : '') + '" id="myExBtn">Только ' + esc(CFG.group) + '</button></div>';
+    }
+    var myNum = groupNum(CFG.group);
+    var exList = DB.exams.filter(function(ex){
+      if(STATE.campus !== "all" && (!ex._realCampuses || ex._realCampuses.indexOf(STATE.campus) === -1)) return false;
+      if(STATE.onlyMyExams && !isMyGroupMatch(ex.group)) return false;
+      if(!ql) return true;
+      return ((ex.title||"") + " " + (ex.group||"") + " " + (ex.teachers||[]).join(" ")).toLowerCase().indexOf(ql) !== -1;
+    });
+    var efList = DB.examFiles.filter(function(ef){
+      if(STATE.campus !== "all" && ef.campus !== STATE.campus) return false;
+      if(STATE.onlyMyExams && ef.group_hint !== CFG.group && ef.group_hint !== myNum) return false;
+      if(!ql) return true;
+      return ((ef.title||"") + " " + (ef.group_hint||"")).toLowerCase().indexOf(ql) !== -1;
+    });
+    if(!exList.length && !efList.length) h += '<div class="empty">Экзаменов не найдено</div>';
+    else {
+      if(exList.length){
+        h += '<div class="sec-title">Разобранные экзамены (' + exList.length + ')</div>';
+        exList.slice(0, 60).forEach(function(ex){ h += renderExamCard(ex); });
+      }
+      if(efList.length){
+        h += '<div class="sec-title">PDF-файлы экзаменов (' + efList.length + ')</div>';
+        efList.slice(0, 40).forEach(function(ef){ h += renderExamFileCard(ef); });
+      }
+    }
+  }
+
+  app.innerHTML = h;
+  bindEvents();
+}
+
+function updateHeader(){
+  document.getElementById("brandTitle").textContent = "КАП · " + (CFG.group || "Выбери группу");
+  var ci = campusInfo(CFG.campus || (PAYLOAD.all && PAYLOAD.all.my_campus) || "uch1");
+  document.getElementById("siteBtn").href = ci.url;
+  var upd = (PAYLOAD.all && PAYLOAD.all.updated) || "";
+  var updTxt = upd ? ("обн. " + new Date(upd).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})) : "кэш";
+  document.getElementById("subMeta").textContent = (CFG.group ? (ci.short + " · ") : "")
+    + Object.keys(DB.teachers).length + " преп. · " + Object.keys(DB.groups).length + " гр. · " + updTxt;
+}
+
+function bindEvents(){
+  var back = document.getElementById("backBtn"); if(back) back.onclick = goBack;
+  var inlinePick = document.getElementById("openPickerInline"); if(inlinePick) inlinePick.onclick = openSettings;
+  var myRepl = document.getElementById("myReplBtn"); if(myRepl) myRepl.onclick = function(){ STATE.onlyMyRepl = !STATE.onlyMyRepl; render(); };
+  var myEx = document.getElementById("myExBtn"); if(myEx) myEx.onclick = function(){ STATE.onlyMyExams = !STATE.onlyMyExams; render(); };
+  var myT = document.getElementById("myTeachBtn"); if(myT) myT.onclick = function(){ STATE.onlyMyTeachers = !STATE.onlyMyTeachers; render(); };
+  var myS = document.getElementById("mySubjBtn"); if(myS) myS.onclick = function(){ STATE.onlyMySubjects = !STATE.onlyMySubjects; render(); };
+
+  document.querySelectorAll("[data-campus]").forEach(function(el){
+    el.onclick = function(){ STATE.campus = this.getAttribute("data-campus"); render(); };
+  });
+  document.querySelectorAll("[data-wk]").forEach(function(el){
+    el.onclick = function(){ STATE.weekIdx = Number(this.getAttribute("data-wk")); render(); };
+  });
+  document.querySelectorAll("[data-dismiss]").forEach(function(el){
+    el.onclick = function(){ STATE.dismissedAlerts[this.getAttribute("data-dismiss")] = true; render(); };
+  });
+  document.querySelectorAll("[data-open-teacher],[data-teacher]").forEach(function(el){
+    el.onclick = function(ev){
+      ev.stopPropagation();
+      var id = this.getAttribute("data-open-teacher") || this.getAttribute("data-teacher");
+      var key = findTeacherKey(id);
+      if(key) openDetail("teacher", key);
+    };
+  });
+  document.querySelectorAll("[data-open-subj],[data-subj]").forEach(function(el){
+    el.onclick = function(ev){
+      ev.stopPropagation();
+      var id = this.getAttribute("data-open-subj") || this.getAttribute("data-subj");
+      if(id && DB.subjects[id]) openDetail("subject", id);
+    };
+  });
+  document.querySelectorAll("[data-open-group],[data-group]").forEach(function(el){
+    el.onclick = function(ev){
+      ev.stopPropagation();
+      var id = this.getAttribute("data-open-group") || this.getAttribute("data-group");
+      var key = DB.groups[id] ? id : findGroupKey(id, "");
+      if(key) openDetail("group", key);
+    };
+  });
+}
+
+// ─── Модальное окно настроек ───
+function getIndexGroups(){
+  if(PAYLOAD.index && PAYLOAD.index.groups && PAYLOAD.index.groups.length){
+    return PAYLOAD.index.groups;
+  }
+  return Object.keys(DB.groups).sort().map(function(gn){
+    return {name:gn, slug:DB.slugByGroup[gn] || "", campus:DB.groups[gn].campus || "uch1"};
+  });
+}
+
+function openSettings(){
+  STATE.modalDraft = Object.assign({}, CFG);
+  STATE.modalCampus = "all";
+  STATE.modalQuery = "";
+  STATE.showSettings = true;
+  document.getElementById("settingsModal").classList.add("open");
+  document.getElementById("modalCancelBtn").style.display = CFG.group ? "" : "none";
+  document.getElementById("modalCloseBtn").style.display = CFG.group ? "" : "none";
+  renderSettingsBody();
+}
+function closeSettings(){
+  STATE.showSettings = false;
+  document.getElementById("settingsModal").classList.remove("open");
+}
+
+function renderSettingsBody(){
+  var d = STATE.modalDraft;
+  var groups = getIndexGroups();
+  var ql = STATE.modalQuery.trim().toLowerCase();
+  var filtered = groups.filter(function(g){
+    if(STATE.modalCampus !== "all" && g.campus !== STATE.modalCampus) return false;
+    if(ql && g.name.toLowerCase().indexOf(ql) === -1) return false;
+    return true;
+  });
+  var selObj = groups.find(function(g){ return g.name === d.group; });
+
+  var h = '<div class="field-label">Группа (площадка привяжется сама)</div>';
+  h += '<div class="chips">' + [["all","Все"],["uch1","Уч. 1/5"],["uch3","Уч. 3"],["kamen","Камень"],["baskov","Басков"]].map(function(it){
+    return '<button class="chip' + (STATE.modalCampus === it[0] ? ' active' : '') + '" data-mcampus="' + it[0] + '">' + it[1] + '</button>';
+  }).join("") + '</div>';
+  h += '<input class="search" id="mGroupSearch" type="search" placeholder="Найти группу (напр. 83, 121, 101)…" value="' + esc(STATE.modalQuery) + '" style="margin-bottom:8px;padding-left:12px;">';
+  h += '<div class="grp-list">' + (filtered.length ? filtered.map(function(g){
+    return '<div class="grp-opt' + (d.group === g.name ? ' sel' : '') + '" data-mgrp="' + esc(g.name) + '" data-mcid="' + esc(g.campus) + '" data-mslug="' + esc(g.slug || "") + '">'
+      + '<span>' + esc(g.name) + '</span><span class="pill">' + esc(campusInfo(g.campus).short) + '</span></div>';
+  }).join("") : '<div class="muted" style="padding:10px;text-align:center;">Ничего не найдено</div>') + '</div>';
+  if(selObj){
+    h += '<div class="muted" style="margin-top:6px;">Выбрана: <b style="color:var(--gold);">' + esc(selObj.name) + '</b> · ' + esc(campusInfo(selObj.campus).name) + '</div>';
+  }
+
+  h += '<div class="field-label">Подгруппа</div><div class="seg">'
+    + [[0,"Обе"],[1,"1-я"],[2,"2-я"]].map(function(it){
+      return '<button data-msub="' + it[0] + '" class="' + (+d.subgroup === it[0] ? 'active' : '') + '">' + it[1] + '</button>';
+    }).join("") + '</div>';
+
+  h += '<div class="field-label">Минут до колледжа (для «выходи в …»)</div><div class="num-grid">'
+    + '<div class="num-item"><label>Уч. 1</label><input type="number" min="0" max="180" id="mTrUch1" value="' + (+d.travelUch1 || 0) + '"></div>'
+    + '<div class="num-item"><label>Уч. 3</label><input type="number" min="0" max="180" id="mTrUch3" value="' + (+d.travelUch3 || 0) + '"></div>'
+    + '<div class="num-item"><label>Другая</label><input type="number" min="0" max="180" id="mTrOther" value="' + (+d.travelOther || 0) + '"></div>'
+    + '</div>';
+
+  h += '<label class="toggle-row"><span>Показывать архив (прошлые предметы/преподы)</span><input type="checkbox" id="mArch"' + (d.showArchive ? ' checked' : '') + '></label>';
+  if(hasAndroid()){
+    h += '<label class="toggle-row"><span>Пуш-уведомления о заменах</span><input type="checkbox" id="mPush"' + (d.pushEnabled ? ' checked' : '') + '></label>';
+  }
+
+  var body = document.getElementById("modalBody");
+  body.innerHTML = h;
+
+  body.querySelectorAll("[data-mcampus]").forEach(function(el){
+    el.onclick = function(){ STATE.modalCampus = this.getAttribute("data-mcampus"); renderSettingsBody(); };
+  });
+  body.querySelectorAll("[data-mgrp]").forEach(function(el){
+    el.onclick = function(){
+      d.group = this.getAttribute("data-mgrp");
+      d.campus = this.getAttribute("data-mcid");
+      d.slug = this.getAttribute("data-mslug") || DB.slugByGroup[d.group] || "";
+      renderSettingsBody();
+    };
+  });
+  body.querySelectorAll("[data-msub]").forEach(function(el){
+    el.onclick = function(){ d.subgroup = Number(this.getAttribute("data-msub")); renderSettingsBody(); };
+  });
+  var gs = document.getElementById("mGroupSearch");
+  gs.oninput = function(){
+    STATE.modalQuery = this.value;
+    var pos = this.selectionStart;
+    renderSettingsBody();
+    var gs2 = document.getElementById("mGroupSearch");
+    if(gs2){ gs2.focus(); try{ gs2.setSelectionRange(pos, pos); }catch(e){} }
+  };
+  document.getElementById("mTrUch1").onchange = function(){ d.travelUch1 = Number(this.value) || 0; };
+  document.getElementById("mTrUch3").onchange = function(){ d.travelUch3 = Number(this.value) || 0; };
+  document.getElementById("mTrOther").onchange = function(){ d.travelOther = Number(this.value) || 0; };
+  document.getElementById("mArch").onchange = function(){ d.showArchive = this.checked; };
+  var mp = document.getElementById("mPush");
+  if(mp) mp.onchange = function(){ d.pushEnabled = this.checked; };
+}
+
+// ─── Старт и обновление ───
+function refreshAll(isManual){
+  var btn = document.getElementById("refreshBtn");
+  btn.classList.add("spin");
+  return Promise.all([
+    fetchJsonPair("all_schedule.json", "kap_all_cache_v1"),
+    fetchJsonPair("groups_index.json", "kap_idx_cache_v1")
+  ]).then(function(res){
+    PAYLOAD.all = res[0].data;
+    PAYLOAD.index = res[1].data;
+    NOW = new Date();
+    TODAY = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate());
+    TODAY_ISO = toIso(TODAY);
+    TMRW_ISO = toIso(addDays(TODAY, 1));
+    buildIndex();
+    computeMyHighlights();
+    updateHeader();
+    render();
+    if(CFG.group){
+      loadWeatherForCampus(CFG.campus).then(function(w){
+        PAYLOAD.weather = w;
+        if(STATE.tab === "my" && !STATE.detail) render();
+      });
+    } else if(!STATE.showSettings && PAYLOAD.all){
+      openSettings();
+    }
+    if(isManual) showToast(res[0].stale ? "Показан кэш (нет сети)" : "Расписание обновлено");
+  }).finally(function(){
+    btn.classList.remove("spin");
+  });
+}
+
+document.getElementById("refreshBtn").onclick = function(){ refreshAll(true); };
+document.getElementById("settingsBtn").onclick = openSettings;
+document.getElementById("modalCloseBtn").onclick = closeSettings;
+document.getElementById("modalCancelBtn").onclick = closeSettings;
+document.getElementById("modalSaveBtn").onclick = function(){
+  var d = STATE.modalDraft;
+  if(!d.group){ showToast("Выбери группу из списка"); return; }
+  d.travelUch1 = Number(document.getElementById("mTrUch1").value) || 0;
+  d.travelUch3 = Number(document.getElementById("mTrUch3").value) || 0;
+  d.travelOther = Number(document.getElementById("mTrOther").value) || 0;
+  d.showArchive = document.getElementById("mArch").checked;
+  var mp = document.getElementById("mPush");
+  if(mp) d.pushEnabled = mp.checked;
+
+  CFG = Object.assign({}, d);
+  saveCfg(CFG);
+  computeMyHighlights();
+  updateHeader();
+  closeSettings();
+  STATE.detail = null;
+  STATE.tab = "my";
+  render();
+  loadWeatherForCampus(CFG.campus).then(function(w){
+    PAYLOAD.weather = w;
+    if(STATE.tab === "my" && !STATE.detail) render();
+  });
+  showToast("Сохранено: " + CFG.group);
+};
+
+var sInput = document.getElementById("searchInput");
+var cBtn = document.getElementById("clearBtn");
+sInput.oninput = function(){
+  STATE.query = this.value;
+  STATE.detail = null;
+  cBtn.style.display = this.value ? "flex" : "none";
+  render();
+};
+cBtn.onclick = function(){
+  sInput.value = "";
+  STATE.query = "";
+  cBtn.style.display = "none";
+  render();
+};
+
+if("serviceWorker" in navigator && /^https?:/i.test(location.protocol) && !hasAndroid()){
+  navigator.serviceWorker.register("./sw.js").catch(function(){});
+}
+
+setInterval(function(){
+  NOW = new Date();
+  if(!STATE.showSettings && STATE.tab === "my" && !STATE.detail && !STATE.query && document.activeElement !== sInput){
+    render();
+  }
+}, 60000);
+
+refreshAll(false);
+})();
+</script>
+</body>
+</html>

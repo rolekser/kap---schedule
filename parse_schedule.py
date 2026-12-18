@@ -3,8 +3,9 @@
 """
 Собирает:
   - schedule.json       — лёгкий файл для твоей группы (совместимость + пуши в Telegram)
-  - all_schedule.json   — полная база всех 4 площадок КАП (текущая + следующая неделя)
+  - all_schedule.json   — полная база всех 4 площадок КАП (текущая + следующая неделя + архив истории)
   - groups_index.json   — список всех групп и площадок (для выбора в iOS / Android / Web)
+  - history.json        — вечный архив связок «группа -> предметы -> преподы»
   - groups/<slug>.json  — лёгкий индивидуальный файл для каждой группы (для виджетов и пушей)
 """
 import html
@@ -26,6 +27,7 @@ GROUP_NUM = GROUP.split()[1].split("-")[0]  # "83"
 OUT_FILE = os.environ.get("KAP_OUT", "schedule.json")
 OUT_ALL_FILE = os.environ.get("KAP_ALL_OUT", "all_schedule.json")
 OUT_INDEX_FILE = os.environ.get("KAP_INDEX_OUT", "groups_index.json")
+OUT_HISTORY_FILE = os.environ.get("KAP_HISTORY_OUT", "history.json")
 GROUPS_DIR = os.environ.get("KAP_GROUPS_DIR", "groups")
 DEBUG = "--debug" in sys.argv
 TEST_TG = "--test-tg" in sys.argv
@@ -150,7 +152,6 @@ def log(*a):
 
 
 def group_slug(name):
-    """Безопасное ASCII-имя файла для любой группы (например, '12 83-24' -> '12_83-24', '03 12БЛ-26' -> '03_12BL-26')."""
     out = []
     for ch in str(name or "").strip().upper():
         if ch in TRANSLIT_MAP:
@@ -161,6 +162,11 @@ def group_slug(name):
             out.append("_")
     slug = re.sub(r"_+", "_", "".join(out)).strip("_")
     return slug or "group"
+
+
+def norm_subj_key(s):
+    s = str(s or "").lower().replace("ё", "е")
+    return re.sub(r"\s+", " ", s).strip().rstrip(".,")
 
 
 def is_horizontal_char(obj):
@@ -277,6 +283,35 @@ def same_campus_zone(c1, c2):
     if c1 == c2:
         return True
     return c1 in ("uch1", "uch3") and c2 in ("uch1", "uch3")
+
+
+def record_history(hist_groups, gname, subj, teachers, date_iso, cid):
+    """Сохраняет связку группа -> предмет -> преподы в вечный архив (старые записи не удаляются)."""
+    gname = str(gname or "").strip()
+    subj = fix_spaced_text(subj).strip(" .,-")
+    if not gname or not subj or subj.lower() in ("нет", "-", "—"):
+        return
+    sk = norm_subj_key(subj)
+    if not sk or len(sk) < 2:
+        return
+    g_dict = hist_groups.setdefault(gname, {})
+    item = g_dict.get(sk)
+    if not item:
+        item = {"n": subj, "c": cid, "l": date_iso, "t": {}}
+        g_dict[sk] = item
+    else:
+        if date_iso >= (item.get("l") or ""):
+            item["l"] = date_iso
+            item["c"] = cid
+            if len(subj) >= len(item.get("n") or ""):
+                item["n"] = subj
+        elif len(subj) > len(item.get("n") or ""):
+            item["n"] = subj
+    t_map = item.setdefault("t", {})
+    for t in teachers or []:
+        nt = norm_teacher(t)
+        if nt and date_iso >= t_map.get(nt, ""):
+            t_map[nt] = date_iso
 
 
 # ───────────────────────── Telegram ─────────────────────────
@@ -401,7 +436,7 @@ def notify_changes(old, new, new_section_alerts):
         blocks.append(
             "🆕 <b>Новые разделы на сайте КАП:</b>\n"
             + "\n".join(al_lines)
-            + "\n<i>Отключить напоминание: WATCH_NEW_SECTIONS = False в Parse_schedule.py</i>"
+            + "\n<i>Отключить напоминание: WATCH_NEW_SECTIONS = False в parse_schedule.py</i>"
         )
 
     if blocks:
@@ -1255,6 +1290,50 @@ def main():
         except Exception:
             old_index = {}
 
+    old_history = {}
+    if os.path.exists(OUT_HISTORY_FILE):
+        try:
+            with open(OUT_HISTORY_FILE, encoding="utf-8") as f:
+                old_history = json.load(f)
+        except Exception:
+            old_history = {}
+
+    # Загружаем накопленный архив (и подхватываем старые недели из schedule.json / all_schedule.json)
+    hist_groups = {}
+    for gname, smap in (old_history.get("groups") or {}).items():
+        if isinstance(smap, dict):
+            hist_groups[gname] = {
+                sk: {
+                    "n": v.get("n", sk),
+                    "c": v.get("c", "uch1"),
+                    "l": v.get("l", ""),
+                    "t": dict(v.get("t") or {}),
+                }
+                for sk, v in smap.items()
+                if isinstance(v, dict)
+            }
+
+    for w in old.get("weeks", []):
+        try:
+            mon = date.fromisoformat(w["start"])
+            cid = w.get("campus") or old.get("campus") or "uch1"
+            for l in w.get("lessons", []):
+                d_iso = (mon + timedelta(days=int(l.get("day", 0)))).isoformat()
+                record_history(hist_groups, old.get("group", GROUP), l.get("subject"), l.get("teachers"), d_iso, cid)
+        except Exception:
+            pass
+
+    for w in old_all.get("weeks", []):
+        try:
+            mon = date.fromisoformat(w["start"])
+            cid = w.get("campus", "uch1")
+            for gname, ls in (w.get("groups") or {}).items():
+                for l in ls:
+                    d_iso = (mon + timedelta(days=int(l.get("d", 0)))).isoformat()
+                    record_history(hist_groups, gname, l.get("s"), l.get("t"), d_iso, cid)
+        except Exception:
+            pass
+
     today = date.today()
     this_monday = today - timedelta(days=today.weekday())
     this_monday_iso = this_monday.isoformat()
@@ -1315,6 +1394,12 @@ def main():
             try:
                 gmap = parse_week_pdf_all(get(url).content)
                 print(f"  Неделя с {d:%d.%m}: групп {len(gmap)}")
+                # Записываем в вечную историю ВСЕ разобранные недели (включая прошлую, если ещё висит)
+                for gname, ls in gmap.items():
+                    for l in ls:
+                        lesson_iso = (d + timedelta(days=l["day"])).isoformat()
+                        record_history(hist_groups, gname, l["subject"], l["teachers"], lesson_iso, cid)
+
                 if d in relevant_dates and gmap:
                     all_weeks_raw.append(
                         {
@@ -1338,6 +1423,9 @@ def main():
                 r_list, rc_list = parse_replacements_all(get(url).content)
                 for x in r_list:
                     all_replacements.append({"date": d.isoformat(), "campus": cid, **x})
+                    if not x["cancelled"] and x["now"]:
+                        t_list = [x["now_teacher"]] if x.get("now_teacher") else []
+                        record_history(hist_groups, x["group"], x["now"], t_list, d.isoformat(), cid)
                 for x in rc_list:
                     all_room_changes.append({"date": d.isoformat(), "campus": cid, **x})
                 print(f"  Замены на {d:%d.%m}: записей {len(r_list)}, кабинетов {len(rc_list)}")
@@ -1413,7 +1501,23 @@ def main():
     else:
         print(f"\n{OUT_FILE}: изменений нет")
 
-    # ─── Общая база всех площадок (all_schedule.json) ───
+    # ─── Сохраняем вечный архив (history.json) ───
+    sorted_hist_groups = {
+        g: {sk: hist_groups[g][sk] for sk in sorted(hist_groups[g].keys())}
+        for g in sorted(hist_groups.keys())
+    }
+    history_payload = {"groups": sorted_hist_groups}
+    old_hist_cmp = {k: v for k, v in old_history.items() if k != "updated"}
+    if old_hist_cmp != history_payload and sorted_hist_groups:
+        history_payload["updated"] = now_utc
+        with open(OUT_HISTORY_FILE, "w", encoding="utf-8") as f:
+            f.write(json.dumps(history_payload, ensure_ascii=False, separators=(",", ":")))
+        total_pairs = sum(len(v) for v in sorted_hist_groups.values())
+        print(f"{OUT_HISTORY_FILE} обновлён (групп: {len(sorted_hist_groups)}, связок предмет-группа: {total_pairs})")
+    else:
+        print(f"{OUT_HISTORY_FILE}: изменений нет")
+
+    # ─── Общая база всех площадок (all_schedule.json + встроенный архив) ───
     filtered_all_weeks = [
         w for w in all_weeks_raw if w["start"] <= next_monday_iso or w["start"] >= this_monday_iso
     ]
@@ -1439,6 +1543,7 @@ def main():
         "room_changes": all_room_changes,
         "exams": all_exams,
         "exam_files": all_exam_files,
+        "history": sorted_hist_groups,
         "alerts": active_alerts if WATCH_NEW_SECTIONS else [],
     }
     old_all_cmp = {k: v for k, v in old_all.items() if k != "updated"}
@@ -1507,7 +1612,6 @@ def main():
                     f.write(json.dumps(g_payload, ensure_ascii=False, separators=(",", ":")))
                 updated_cnt += 1
 
-        # Чистим устаревшие файлы групп, только если успешно собрано достаточно групп
         if len(active_files) >= 15:
             for fn in os.listdir(GROUPS_DIR):
                 if fn.endswith(".json") and fn not in active_files:
@@ -1534,6 +1638,7 @@ def main():
             f"Группа: {html.escape(GROUP)} ({html.escape(CAMPUS_BY_ID.get(my_campus, {}).get('short', my_campus))})\n"
             f"Недель в базе (все площадки): {len(filtered_all_weeks)}\n"
             f"Групп нарезано: {len(per_group_weeks)}\n"
+            f"В архиве групп: {len(sorted_hist_groups)}\n"
             f"Экзаменов в базе: {len(all_exams)} (PDF: {len(all_exam_files)})"
         )
 

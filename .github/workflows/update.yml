@@ -37,5 +37,5 @@ jobs:
         run: |
           git config user.name "schedule-bot"
           git config user.email "schedule-bot@users.noreply.github.com"
-          git add -A schedule.json all_schedule.json groups_index.json groups
+          git add -A schedule.json all_schedule.json groups_index.json history.json groups
           git diff --cached --quiet || (git commit -m "Расписание обновлено" && git push)

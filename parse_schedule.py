@@ -1619,6 +1619,7 @@ def main():
 
     watched_seen = dict(old.get("watched_seen", {}))
     watched_seen.pop("uch3:exam_files", None)
+    watched_seen.pop("baskov:repl", None)
     active_alerts = []
     new_section_alerts = []
 
